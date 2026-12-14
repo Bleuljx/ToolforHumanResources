@@ -21,7 +21,8 @@ const parts = [
   js('src/app.js'),
   js('src/att-app.js'),
   js('src/idle-app.js'),
-  js('src/ren-app.js')
+  js('src/ren-app.js'),
+  js('src/roster-app.js')
 ];
 
 const block = parts.map(function (s) { return '<script>\n' + s + '\n</script>'; }).join('\n');

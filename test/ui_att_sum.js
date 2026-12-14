@@ -1,0 +1,125 @@
+/* ui_att_sum.js — jsdom：考勤统计结果（第4框）→ 汇总小卡 + 分页工时差异明细 + 分页在职未出勤 */
+const fs = require('fs');
+const path = require('path');
+const WS = process.env.NODE_PATH_WORKSPACE || 'C:/Users/liujx121/.workbuddy/binaries/node/workspace/node_modules';
+const { JSDOM } = require(path.join(WS, 'jsdom'));
+
+const root = path.join(__dirname, '..');
+const html = fs.readFileSync(path.join(root, 'dist/人力工具集成平台.html'), 'utf8');
+const outDir = path.join(__dirname, 'att_sum_out');
+if (!fs.existsSync(outDir)) fs.mkdirSync(outDir, { recursive: true });
+else fs.readdirSync(outDir).forEach(f => { try { fs.unlinkSync(path.join(outDir, f)); } catch (e) { } });
+
+const dom = new JSDOM(html, { runScripts: 'dangerously', url: 'https://local.test/', pretendToBeVisual: true });
+const win = dom.window, doc = win.document;
+
+const blobs = [], downloads = [];
+win.URL.createObjectURL = function (b) { blobs.push(b); return 'blob:test/' + blobs.length; };
+win.URL.revokeObjectURL = function () { };
+win.HTMLAnchorElement.prototype.click = function () {
+  downloads.push({ name: this.download, blob: blobs[parseInt(String(this.href).split('/').pop(), 10) - 1] });
+};
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+async function waitFor(fn, timeout) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < (timeout || 20000)) { if (fn()) return true; await sleep(60); }
+  return false;
+}
+let failed = 0;
+function assert(c, m) { console.log((c ? '✓ ' : '✗ ') + m); if (!c) failed++; }
+
+function dropInto(zone, p) {
+  const buf = fs.readFileSync(p);
+  const f = new win.File([new Uint8Array(buf)], path.basename(p),
+    { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const ev = new win.Event('drop', { bubbles: true, cancelable: true });
+  ev.dataTransfer = { files: [f] };
+  doc.querySelector('#drop-' + zone).dispatchEvent(ev);
+}
+
+(async () => {
+  await sleep(500);
+
+  dropInto('summary', path.join(__dirname, '统计-异常样例.xlsx'));
+  dropInto('roster', path.join(__dirname, '统计-花名册样例.xlsx'));
+  assert(await waitFor(() => doc.querySelectorAll('#list-summary .file-item').length === 1), '统计结果文件进入第 4 框');
+  assert(await waitFor(() => /识别到 60 名员工/.test(doc.querySelector('#list-roster').textContent)), '花名册识别 60 人');
+  await sleep(300);
+
+  doc.querySelector('#btnAttRun').click();
+  assert(await waitFor(() => doc.querySelector('#sumFaultCard')), '生成后出现工时差异明细卡');
+  await sleep(400);
+
+  /* ① 汇总小卡：与三个模块大卡同样结构 */
+  const card = doc.querySelector('#sumStatCard');
+  assert(!!card, '存在汇总小卡 #sumStatCard');
+  assert(!!card && card.classList.contains('module-card'), '汇总小卡用 module-card 样式');
+  assert(/考勤统计结果汇总/.test(card.querySelector('.mc-title').textContent), '卡片标题为「考勤统计结果汇总」');
+  assert(!!card.querySelector('#btnSumStatDl'), '卡片内有下载按钮');
+  const stats = Array.from(card.querySelectorAll('.mc-stat')).map(x => x.textContent);
+  assert(stats.length === 4, '卡片数字 4 项：' + stats.join(' | '));
+  assert(/^45合并人数$/.test(stats[0]), '合并人数 45');
+  assert(/^30问题汇总$/.test(stats[1]), '问题汇总 30');
+  assert(/^15在职未出勤$/.test(stats[2]), '在职未出勤 15（60 人花名册 - 45 人都在统计结果里）');
+  assert(!!card.querySelector('.mc-stats'), '数字区用 mc-stats 样式（不再是大卡片里的旧 rc-stats）');
+
+  /* ② 工时差异明细：独立卡 + 自适应列宽 + 分页 */
+  const fcard = doc.querySelector('#sumFaultCard');
+  assert(fcard.classList.contains('result-card'), '明细用 result-card 卡');
+  const tbl = fcard.querySelector('table');
+  assert(!!tbl && tbl.classList.contains('auto'), '明细表使用 auto 列宽（table-layout:auto）');
+  assert(/att-table\.auto\{table-layout:auto\}/.test(html), 'CSS 里有 .att-table.auto{table-layout:auto}');
+  assert(!fcard.querySelector('.att-problems-scroll'), '不再使用固定高度滚动容器');
+  const heads = Array.from(tbl.querySelectorAll('thead th')).map(t => t.textContent);
+  assert(heads.join(',') === '工号,姓名,蝶城,项目,月份,异常类型,说明', '表头列：' + heads.join(','));
+  assert(!!tbl.querySelector('td.wrap-col'), '说明列可换行（不被截断）');
+  assert(fcard.querySelectorAll('tbody tr').length <= 20, '每页最多 20 行');
+  const pager = fcard.querySelector('.sum-pager');
+  assert(!!pager, '明细表带分页条');
+  const total = Number((pager.querySelector('.pg-info').textContent.match(/共 (\d+) 条/) || [])[1]);
+  console.log('   ↳ 工时差异共 ' + total + ' 条');
+  if (total > 20) {
+    const firstBefore = fcard.querySelector('tbody tr').textContent;
+    const pageBtns = Array.from(fcard.querySelectorAll('.pg-btn')).filter(b => b.textContent === '2');
+    assert(pageBtns.length === 1, '有第 2 页按钮');
+    pageBtns[0].click();
+    assert(await waitFor(() => fcard.querySelector('tbody tr').textContent !== firstBefore), '翻页后内容变化');
+    assert(/第 2\//.test(fcard.querySelector('.pg-info').textContent), '分页信息显示第 2 页');
+  }
+
+  /* ③ 在职未出勤：分页表 + 剔除工具 */
+  const ncard = doc.querySelector('#sumNoAttCard');
+  assert(!!ncard, '存在在职未出勤卡');
+  assert(!!ncard.querySelector('#sumExclInput'), '保留剔工号/姓名输入框');
+  assert(!!ncard.querySelector('.sum-pager'), '在职未出勤带分页');
+  assert(ncard.querySelectorAll('tbody tr').length <= 20, '在职未出勤每页最多 20 行');
+  const nm2 = ncard.querySelector('.pg-info').textContent.match(/共 (\d+)/);
+  const nTotalBefore = nm2 ? Number(nm2[1]) : 0;
+  console.log('   ↳ 在职未出勤共 ' + nTotalBefore + ' 人');
+  if (nTotalBefore > 1) {
+    const nameCell = ncard.querySelector('tbody tr td:nth-child(2)');
+    const nm = nameCell ? nameCell.textContent : '';
+    const ex = ncard.querySelector('#sumExclInput');
+    ex.value = nm;
+    ex.dispatchEvent(new win.Event('input', { bubbles: true }));
+    await sleep(200);
+    const txt = ncard.querySelector('#sumNoAttWrap').textContent;
+    assert(!!nm && txt.indexOf(nm) < 0, '剔除 ' + nm + ' 后该人从表里消失');
+    ex.value = ''; ex.dispatchEvent(new win.Event('input', { bubbles: true }));
+  }
+
+  /* ④ 下载 */
+  doc.querySelector('#btnSumStatDl').click();
+  assert(await waitFor(() => downloads.length === 1, 30000), '点击下载产生文件');
+  if (downloads[0]) {
+    const ab = await downloads[0].blob.arrayBuffer();
+    const fp = path.join(outDir, downloads[0].name);
+    fs.writeFileSync(fp, Buffer.from(ab));
+    const st = fs.statSync(fp);
+    assert(st.size > 5000, '导出文件 ' + downloads[0].name + ' 大小 ' + (st.size / 1024).toFixed(0) + ' KB');
+  }
+
+  console.log(failed ? '\n失败 ' + failed + ' 项' : '\n全部通过');
+  process.exit(failed ? 1 : 0);
+})();

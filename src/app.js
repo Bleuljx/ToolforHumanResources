@@ -1055,25 +1055,37 @@
       e.target.value = '';
     });
 
-    // 侧边导航
-    $$('.nav-item').forEach(function (n) {
-      n.addEventListener('click', function () {
-        $$('.nav-item').forEach(function (x) { x.classList.remove('active'); });
-        n.classList.add('active');
-        var view = n.dataset.view;
-        var TITLES = { salary: '薪资报送', attendance: '考勤处理', absent: '超7天未出勤', rename: '文件重命名' };
-        $('#topTitle').textContent = TITLES[view] || n.textContent.trim();
-        $('#viewSalary').classList.toggle('hidden', view !== 'salary');
-        $('#viewAttendance').classList.toggle('hidden', view !== 'attendance');
-        $('#viewAbsent').classList.toggle('hidden', view !== 'absent');
-        $('#viewRename').classList.toggle('hidden', view !== 'rename');
-        /* 顶栏操作按钮按视图显隐 */
-        $$('[data-topview]').forEach(function (b) { b.classList.toggle('hidden', b.dataset.topview !== view); });
-        if (view === 'attendance' && window.AttApp) window.AttApp.onShow();
-        if (view === 'absent' && window.IdleApp) window.IdleApp.onShow();
-        if (view === 'rename' && window.RenApp) window.RenApp.onShow();
+    // 视图切换（侧边导航 / 点标题进花名册总览 共用）
+    function switchView(view) {
+      var TITLES = { salary: '薪资报送', attendance: '考勤处理', absent: '超7天未出勤', rename: '文件重命名',
+        roster: '花名册总览' };
+      var VIEWS = ['salary', 'attendance', 'absent', 'rename', 'roster'];
+      $$('.nav-item').forEach(function (x) { x.classList.toggle('active', x.dataset.view === view); });
+      $('#topTitle').textContent = TITLES[view] || view;
+      VIEWS.forEach(function (v) {
+        var el = $('#view' + v.charAt(0).toUpperCase() + v.slice(1));
+        if (el) el.classList.toggle('hidden', v !== view);
       });
+      $$('[data-topview]').forEach(function (b) { b.classList.toggle('hidden', b.dataset.topview !== view); });
+      if (view === 'attendance' && window.AttApp) window.AttApp.onShow();
+      if (view === 'absent' && window.IdleApp) window.IdleApp.onShow();
+      if (view === 'rename' && window.RenApp) window.RenApp.onShow();
+      if (view === 'roster' && window.RosterApp) window.RosterApp.onShow();
+      try { location.hash = view === 'absent' ? '' : '#' + view; } catch (e) { }
+    }
+    window.switchToolView = switchView;
+    $$('.nav-item').forEach(function (n) {
+      n.addEventListener('click', function () { switchView(n.dataset.view); });
     });
+    var brand = $('.brand');
+    if (brand) {
+      brand.classList.add('clickable');
+      brand.title = '点击打开花名册总览（在职人数 / 调度中心 / 信息异常）';
+      brand.addEventListener('click', function () { switchView('roster'); });
+    }
+
+    // 打开页面默认进「花名册总览」作为首页
+    switchView('roster');
   }
 
   /* ---------------- 初始化 ---------------- */

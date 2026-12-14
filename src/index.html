@@ -25,6 +25,9 @@
            color:#b7c2cd;display:flex;flex-direction:column;position:sticky;top:0;height:100vh;z-index:30}
   .brand{display:flex;align-items:center;gap:10px;padding:24px 18px 20px;font-size:15px;font-weight:600;color:#fff;letter-spacing:.4px}
   .brand svg{flex:0 0 26px;opacity:.9}
+  .brand.clickable{cursor:pointer;border-radius:9px;transition:background .15s}
+  .brand.clickable:hover{background:var(--side-hover)}
+  .brand.clickable::after{content:" ›";font-size:13px;opacity:.55;font-weight:400}
   .nav{padding:6px 12px;display:flex;flex-direction:column;gap:4px;flex:1}
   .nav-item{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:#b7c2cd;
             padding:11px 13px;border-radius:8px;font-size:13.5px;cursor:pointer;text-align:left;position:relative;
@@ -233,18 +236,87 @@
   .hidden{display:none!important}
   /* ---------- 考勤处理 ---------- */
   .att-zones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-  .att-zones.two-col{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .att-zone .drop{padding:22px 14px;position:relative}
+  .att-zone .drop{padding:22px 14px}
+  .att-zone .drop .d-main{font-size:13px}
+  .att-file-meta{font-size:12px;color:var(--ink-3);line-height:1.6;word-break:break-all}
+  .att-panels{display:flex;flex-direction:column;gap:20px}
+  /* ---------- 上传框通用：清空按钮 ---------- */
+  .att-zone .drop{position:relative}
   .zone-clear{position:absolute;top:8px;right:9px;height:24px;padding:0 9px;border:1px solid var(--line-2);background:#fff;
               color:var(--ink-3);border-radius:6px;font-size:11.5px;cursor:pointer;transition:.15s;z-index:2}
   .zone-clear:hover:not(:disabled){color:var(--red);border-color:#e0b3b0;background:#fff7f6}
   .zone-clear:disabled{opacity:.38;cursor:default}
+  .fi-global{font-size:10.5px;background:var(--green-bg);color:var(--green);padding:2px 6px;border-radius:5px;margin-left:6px}
+  /* ---------- 考勤统计结果处理 ---------- */
   .sum-set{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2);margin-top:14px;
            border-top:1px dashed var(--line);padding-top:13px}
   .sum-set input{width:70px;height:31px;border:1px solid var(--line-2);border-radius:7px;padding:0 8px;font-size:12.5px;color:var(--ink);background:#fff}
-  .att-zone .drop .d-main{font-size:13px}
-  .att-file-meta{font-size:12px;color:var(--ink-3);line-height:1.6;word-break:break-all}
-  .att-panels{display:flex;flex-direction:column;gap:20px}
+  .att-zones-4{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sum-tools{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2);margin:12px 0 10px}
+  .sum-tools-h{color:var(--ink-3)}
+  .sum-tools-note{color:var(--ink-3);font-size:11.5px}
+  .sum-tools input[type=number]{width:64px;height:30px;border:1px solid var(--line-2);border-radius:7px;padding:0 8px;font-size:12.5px;color:var(--ink);background:#fff}
+  .sum-excl{flex:1 1 220px;min-width:180px;height:31px;border:1px solid var(--line-2);border-radius:7px;padding:0 10px;font-size:12.5px;color:var(--ink);background:#fff}
+  .sum-chip{height:26px;padding:0 10px;border:1px solid var(--line-2);background:#fff;color:var(--ink-2);border-radius:13px;font-size:12px;cursor:pointer;transition:.15s}
+  .sum-chip:hover{border-color:#e0b3b0;color:var(--red)}
+  .sum-chip.on{background:#fff1ef;border-color:#e0b3b0;color:var(--red);text-decoration:line-through}
+  /* 汇总小卡 + 明细表分页 */
+  .sum-card-row{grid-template-columns:minmax(0,1fr);margin-bottom:14px}
+  .mc-sub{font-size:12px;color:var(--ink-3);line-height:1.6;word-break:break-all;margin-top:-6px}
+  .sum-tools-inline{margin:0}
+  .sum-tbl-wrap{overflow:auto}
+  .att-table.auto{table-layout:auto}
+  .att-table.auto th,.att-table.auto td{white-space:nowrap}
+  .att-table.auto th.wrap-col,.att-table.auto td.wrap-col{white-space:normal;text-align:left;min-width:240px;max-width:460px;line-height:1.55}
+  .sum-pager{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+             padding:12px 2px 2px;font-size:12.5px;color:var(--ink-3)}
+  .pg-btns{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+  .pg-btn{min-width:30px;height:28px;padding:0 9px;border:1px solid var(--line-2);background:#fff;border-radius:6px;
+          font-size:12.5px;color:var(--ink-2);cursor:pointer;transition:.15s}
+  .pg-btn:hover:not(:disabled):not(.on){border-color:var(--accent);color:var(--accent)}
+  .pg-btn.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .pg-btn:disabled{opacity:.42;cursor:default}
+  .pg-gap{color:var(--ink-3);padding:0 1px}
+  /* ---------- 花名册总览：数字卡片 / 条形图 / 异常表 / 供应商映射 ---------- */
+  .global-hint{font-size:12.5px;color:var(--ink-3);background:var(--gray-bg);border:1px dashed var(--line-2);
+               border-radius:8px;padding:10px 14px;margin-bottom:16px;line-height:1.6}
+  .global-hint.ok{color:var(--green);background:var(--green-bg);border-color:#bcd8c7}
+  .stat-row{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin-bottom:18px}
+  .stat-card{border:1px solid var(--line);border-radius:11px;padding:20px 22px;background:#fff;box-shadow:var(--shadow-card);
+             display:flex;flex-direction:column;gap:6px}
+  .stat-card .stat-n{font-size:34px;font-weight:700;line-height:1.1;letter-spacing:.5px}
+  .stat-card .stat-l{font-size:13px;color:var(--ink-2)}
+  .stat-card.blue .stat-n{color:#2b6cb0}
+  .stat-card.green .stat-n{color:var(--green)}
+  .stat-card.orange .stat-n{color:#c05621}
+  .bar-title{font-size:13px;font-weight:600;color:var(--ink-2);margin-bottom:14px}
+  .bar-row{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+  .bar-label{width:190px;flex:0 0 190px;font-size:12.5px;color:var(--ink-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bar-track{flex:1;height:18px;background:var(--gray-bg);border-radius:5px;overflow:hidden}
+  .bar-fill{height:100%;background:linear-gradient(90deg,#4a9d6a,#217346);border-radius:5px;transition:width .3s}
+  .bar-num{width:46px;flex:0 0 46px;text-align:right;font-size:12.5px;font-weight:600;color:var(--ink)}
+  .empty-note{font-size:13px;color:var(--ink-3);padding:22px;text-align:center;background:var(--gray-bg);border-radius:8px}
+  .sub-h{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:2px 0 14px}
+  .sub-h h3{font-size:15px;margin:0;font-weight:600}
+  .sub-h .note{font-size:12px;color:var(--ink-3)}
+  .chk-inline{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2);cursor:pointer;user-select:none}
+  .chk-inline input{width:15px;height:15px;cursor:pointer}
+  .tbl-wrap{overflow:auto;max-height:520px;border:1px solid var(--line);border-radius:8px}
+  .rst-table{border-collapse:collapse;width:100%;font-size:12.5px}
+  .rst-table th{position:sticky;top:0;background:#f0f3f6;color:var(--ink-2);font-weight:600;text-align:left;
+                padding:10px 11px;border-bottom:1px solid var(--line-2);white-space:nowrap;z-index:1}
+  .rst-table td{padding:9px 11px;border-bottom:1px solid var(--line);vertical-align:top;line-height:1.5}
+  .rst-table tr:last-child td{border-bottom:0}
+  .rst-table tbody tr:hover{background:#fafbfc}
+  .rst-table .reason-cell{color:var(--red);min-width:280px;max-width:460px}
+  .st-tag{display:inline-block;font-size:11px;padding:2px 7px;border-radius:5px}
+  .st-tag.on{background:var(--green-bg);color:var(--green)}
+  .st-tag.off{background:var(--gray-bg);color:var(--ink-3)}
+  .sup-row{display:flex;gap:10px;margin-bottom:10px;align-items:center}
+  .sup-row input{height:34px;border:1px solid var(--line-2);border-radius:7px;padding:0 10px;font-size:12.5px;color:var(--ink)}
+  .sup-row .sup-name{width:190px}
+  .sup-row .sup-rel{flex:1}
+  .btn-sm{padding:7px 13px;font-size:12.5px}
   /* 配置区：上下两块——上=岗位剔除（标题行带全选/全不选），下=字段映射 3 列网格 */
   .sec-h{font-size:12.5px;font-weight:600;color:var(--ink-2);display:flex;align-items:center;gap:8px;margin:0 0 14px}
   .sec-h::before{content:"";width:3px;height:13px;border-radius:1px;background:var(--accent)}
@@ -571,9 +643,8 @@
     <div class="content hidden" id="viewAttendance">
       <!-- 考勤文件导入 -->
       <section class="card">
-        <div class="card-h"><h2>考勤文件导入<i class="itip" data-tip="四个框分别上传外包 SHR、机师岗 RM 考勤、人员花名册和考勤统计结果；支持多蝶城一起传，每个框可单独清空。">i</i></h2><button class="btn btn-hd" id="btnSummaryRun" title="按工号合并考勤统计结果，导出合并结果 / 异常 / 在职无出勤三张表">统计并导出</button><span id="attPeriod" class="note"></span></div>
-        <div class="att-zones two-col" id="attZones"></div>
-        <div class="sum-set"><span>工时异常判定：单日标准</span><input type="number" id="sumStdHours" value="8" min="1" max="24" step="0.5"><span>小时，实际工时 ÷ 计薪天数偏离超过</span><input type="number" id="sumTolHours" value="2" min="0" max="12" step="0.5"><span>小时记为「工时与天数对不上」</span></div>
+        <div class="card-h"><h2>考勤文件导入<i class="itip" data-tip="四个上传框：外包 SHR、机师岗 RM、人员花名册、考勤统计结果。前两者和统计结果都可多份一起传；上传后点顶栏「开始生成」，下方出结果。每框右上角可一键清空。">i</i></h2><span id="attPeriod" class="note"></span></div>
+        <div class="att-zones att-zones-4" id="attZones"></div>
       </section>
 
       <!-- 配置 -->
@@ -679,6 +750,7 @@
             <a href="#sec-start">〇、开始之前</a>
             <a href="#sec-absent">一、超7天未出勤</a>
             <a href="#sec-att">二、考勤处理</a>
+            <a href="#sec-roster">二·补2、花名册总览</a>
             <a href="#sec-salary">三、薪资报送</a>
             <a href="#sec-rename">四、文件重命名</a>
             <a href="#sec-faq">五、常见问题</a>
@@ -731,7 +803,15 @@
 
             <section id="sec-att">
               <h4>二、考勤处理</h4>
-              <div class="part"><span class="pk">是什么</span><div class="pv">对 SHR（外包）和 RM（机师岗）原始考勤导出做<b>打卡校准、迟到早退扣款重算</b>，按蝶城生成正式考勤差异表、迟到早退明细 / 统计和多张工时矩阵。</div></div>
+              <div class="part"><span class="pk">是什么</span><div class="pv">对 SHR（外包）和 RM（机师岗）原始考勤导出做<b>打卡校准、迟到早退扣款重算</b>，按蝶城生成正式考勤差异表、迟到早退明细 / 统计和多张工时矩阵。同一页还能处理<b>考勤统计结果</b>：按工号合并、查工时异常、算在职未出勤，一起导出。</div></div>
+              <div class="part"><span class="pk">第 4 个上传框：考勤统计结果</span><div class="pv">页面现在是<b>四个上传框（两列排布）</b>：外包 SHR / 机师岗 RM / 人员花名册 / 考勤统计结果，每个框右上角有「清空」按钮。第 4 个框传「考勤统计结果导出」表（SHRid 或工号 + 计薪天数 + 应服务工时，可多份一起传），<b>传完照样点顶栏「开始生成」</b>，下面会多出一块「考勤统计结果处理」：
+                <ul class="help-fields">
+                  <li><b>导出的 Excel 一个文件三张表</b>：统计明细（保留原有全部列，自动去掉「中心城市」「所属城市」）/ 问题汇总 / 在职未出勤。</li>
+                  <li><b>合并口径</b>：同一工号多行合并成一行，计薪天数 / 应服务工时 / 实际服务工时相加，其它列取第一个非空值。</li>
+                  <li><b>问题汇总</b>只查两类工时异常：① 计薪天数为 0 但有实际工时；② 实际工时 ÷ 计薪天数 偏离单日标准（默认 8 小时）超过容差（默认 2 小时）。这两个数可以在这块里直接改，改完重新点「开始生成」。</li>
+                  <li><b>在职未出勤</b>：花名册本期在职、但统计结果里没有这个工号的人，表里带职位名称。支持<b>剔除</b>：输入工号或姓名（多个用逗号分隔）把这些人排除；或点岗位标签把整个岗位排除。剔除结果同步到导出的 Excel。</li>
+                  <li>只传考勤统计结果、不传 SHR/RM 也能用——这时只出统计结果那一块；花名册没传会自动用「花名册总览」页的全局花名册。</li>
+                </ul></div></div>
               <div class="part"><span class="pk">怎么做</span><div class="pv">
                 <p><b>第 1 步：上传三个文件</b>（一个文件一个蝶城，多个蝶城的文件可一起传，系统按文件名和内容自动归蝶城）：</p>
                 <ol>
@@ -779,10 +859,16 @@
 <h5>计算口径（工具自动执行，建议了解）</h5>
 <div class="help-tip">· 迟到 / 早退扣款：到点前后 <b>30 分钟容差</b>算正常；迟到 ≤5 分钟不扣、≤15 分钟扣 10 元、≤120 分钟扣 20 元、超过 120 分钟不扣（早退同理）。<br>· 打卡校准：签退比本班次下班晚 30 分钟以上时，若能对应到下一班次的签到就归还给下一班次；否则当无效打卡，签退记缺卡并连带重算旷工和计薪工时，不会出现负数早退。<br>· 计薪工时矩阵：按有效打卡次数折算天数（1 个班次每卡 0.5、2 个班次每卡 0.25、封顶 1 天）；迟到早退的卡和补卡都算有效卡；为 0 的格子留空填亮黄，末列有每人出勤天数汇总。<br>· 理论工时：外包取「理论工时」列；机师岗按班次时间计算，班次是「休」的留空并提示。</div>
 <p><b>第 2 步：核对上传卡片下方的识别结果</b>（蝶城、行数、识别出的列），<b>第 3 步：点顶栏「开始生成」</b>。单个文件识别失败不会中断整批，跑完后统一在问题清单里看原因。</p>
-<h5>考勤统计结果合并（另一项功能，与上面的考勤差异生成互不影响）</h5>
-<div class="help-tip">第 4 个上传框「考勤统计结果」传的和「员工考勤核对」页第一份表一样（SHRid / 工号、计薪天数、应服务工时，列按别名自动识别）。传好后点上传区标题右侧的<b>「统计并导出」</b>，会按<b>工号把同一个人的多行全部合并成一行</b>：计薪天数、应服务工时、实际服务工时分别求和，姓名/蝶城/项目取第一行。导出 <code>考勤统计结果-时间戳.xlsx</code>，三张表：<b>合并统计结果</b>（每人一行）、<b>异常</b>（只查两类：① 计薪天数为 0 但仍有实际工时；② 工时与天数对不上——实际工时÷计薪天数 偏离「单日标准工时」超过容差，标准与容差在上传区下方可调，默认 8 小时 ±2）、<b>在职无出勤</b>（花名册本期在职、但统计结果里没有该工号的人，周期按统计表里最多的月份取）。<br>四个上传框每个右上角都有<b>「清空」</b>按钮，传多了不用一个个「移除」，一下清空整框（不影响其他框）。这项功能只用统计结果表 + 花名册，不依赖外包/RM 考勤文件，可单独使用。</div>
               </div></div>
               <div class="part"><span class="pk">会有什么结果</span><div class="pv"><b>出几份文件，取决于你传了哪种考勤数据（不是每个蝶城固定两份）：</b><br>· 传了<b>外包 SHR</b> → 该蝶城出 <code>【考勤差异】蝶城起止日期.xlsx</code>（外包）——含 SHR员工考勤、考勤差异明细、迟到早退明细/统计，以及计薪工时、理论工时、打卡工时、工时比对四张矩阵（计薪工时里不满 1 天的淡黄、为 0 的留空填亮黄，末列有出勤天数汇总）；<br>· 传了<b>机师岗 RM</b> → 该蝶城出 <code>【考勤差异】蝶城机师岗起止日期.xlsx</code>（机师岗）——含 RM员工考勤、迟到早退明细/统计和同样四张工时矩阵；<br>· <b>只传了一种</b>就只出对应的那一份；<b>两种都传了</b>才是两份。<b>完全没有导入 RM 考勤也不会报错</b>，只是不生成机师岗文件。<br>· 无论几个蝶城，总会再出一份 <code>【考勤差异】M月迟到早退汇总.xlsx</code>（统计汇总+明细汇总+在职无出勤，带蝶城列）。<br>结果区分三张模块卡（外包考勤结果 / 机师岗RM考勤结果 / 数据汇总）：把鼠标<b>悬停在卡片中部的数字统计区</b>可查看这一组生成了哪些文件；「数据汇总」固定只有一个文件，不提供清单。识别失败的文件不导出，点「下载问题清单」看原因。</div></div>
+            </section>
+
+            <section id="sec-roster">
+              <h4>二·补2、花名册总览（点左上角标题进入）</h4>
+              <div class="part"><span class="pk">是什么</span><div class="pv"><b>点左上角「人力工具集成平台」标题</b>进入本页。只传一份花名册，就能看全公司<b>在职 / 本月入职 / 本月离职</b>三个数字、<b>各调度中心在职人数</b>条形图，以及<b>信息异常明细</b>。</div></div>
+              <div class="part"><span class="pk">全局花名册</span><div class="pv">在本页上传的花名册会作为<b>全局默认</b>：其他模块（超7天未出勤 / 考勤处理 / 考勤统计结果处理 / 文件重命名）<b>没传自己的花名册时，会自动用它</b>，文件卡片上标绿色「全局」。谁传了自己的就以谁的为准；在某个模块里点「移除」后，该模块不再自动套用全局花名册。<b>这份全局花名册在页面打开期间一直有效（刷新页面也还在），只有关闭网页/标签才会自动清空</b>（其他模块的设置、供应商映射等仍然长期保留）。</div></div>
+              <div class="part"><span class="pk">信息异常查什么</span><div class="pv">检查范围：<b>在职 + 近 30 天离职</b>的人（可勾「只看在职」）。异常项包括：① <b>同一个「最新职位名称」对应多个「工种」</b>；② <b>同一个「战图项目名称」对应多个「最新所属组织名称（调度中心）」</b>；③ <b>最新所属组织名称是「共享支持中心」但没有战图项目</b>；④ 购买保险不是「是」；⑤ 手机号码与联系电话相同；⑥ 身份证地址未填；⑦ 现居住地和通信地址都没填；⑧ 供应商 + 用工关系不符合标准映射；⑨ 入职来源是「内部推荐（万净）」。表格风格和在职无出勤一致，点「导出异常明细」出 Excel（一人一行 + 异常原因列）。</div></div>
+              <div class="part"><span class="pk">供应商映射（必填）</span><div class="pv">不同供应商允许的用工关系不同。在「各调度中心在职人数」下方的「供应商 / 用工关系标准映射」里填：<b>供应商名 + 该供应商允许的用工关系（多个用 / 分隔）</b>，默认有一行，可增删。<b>供应商和用工关系的下拉选项都从你上传的花名册里自动解析</b>，可直接选也可手动输入。设置自动保存。没覆盖到的供应商，其员工会因「供应商未在标准映射中」被列为异常。</div></div>
             </section>
 
             <section id="sec-salary">
@@ -844,6 +930,42 @@
           </div>
         </div>
       </template>
+    </div>
+
+    <!-- 花名册总览（点侧栏标题进入） -->
+    <div class="content hidden" id="viewRoster">
+      <div class="global-hint" id="rosterGlobalHint"></div>
+      <section class="card">
+        <div class="card-h"><h2>上传花名册<i class="itip" data-tip="只传一份花名册，自动统计在职人数 / 本月入职 / 本月离职，各调度中心在职人数，以及信息异常明细。这份花名册会作为全局默认，其他模块没上传花名册时自动使用；关闭页面后自动清空。">i</i></h2></div>
+        <div class="drop" id="rosterDrop" style="padding:26px">
+          <div class="d-main">点击或拖入花名册（.xlsx / .xls / .xlsm / .csv）</div>
+          <div class="d-sub">需含员工编码、员工姓名等列；支持真实花名册 31 列格式</div>
+          <input type="file" id="rosterPicker" class="hidden" accept=".xlsx,.xls,.xlsm,.csv">
+        </div>
+        <div id="rosterFile" style="margin-top:12px"></div>
+      </section>
+
+      <div class="stat-row" id="rosterStats"></div>
+
+      <section class="card">
+        <div id="rosterChart"></div>
+      </section>
+
+      <section class="card">
+        <div class="sub-h"><h3>供应商 / 用工关系标准映射 <span style="color:var(--red);font-size:12px">（必填）</span></h3><span class="note">不同供应商允许的用工关系不同；设置后自动长期保存</span></div>
+        <div id="supMapBox"></div>
+      </section>
+
+      <section class="card">
+        <div class="sub-h">
+          <h3>信息异常明细 <span class="note" id="faultCount"></span></h3>
+          <div style="display:flex;align-items:center;gap:14px">
+            <label class="chk-inline"><input type="checkbox" id="onlyActiveChk">只看在职</label>
+            <button class="btn btn-line btn-sm" id="btnFaultExport">导出异常明细</button>
+          </div>
+        </div>
+        <div id="rosterFaults"></div>
+      </section>
     </div>
   </main>
 </div>

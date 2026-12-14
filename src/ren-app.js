@@ -73,7 +73,7 @@
           '<span class="fi-nm">' + esc(d.fileName || '') + '</span></div><button class="btn-ghost" data-ren-clear-roster="1">移除</button></div>' +
           '<div class="att-file-meta" style="color:var(--red)">⚠ ' + esc(d.error) + '</div></div>'
         : '<div class="file-item"><div class="fi-head"><div class="fi-name"><span class="fi-dot" style="background:var(--green)"></span>' +
-          '<span class="fi-nm">' + esc(d.fileName) + '</span></div><button class="btn-ghost" data-ren-clear-roster="1">移除</button></div>' +
+          '<span class="fi-nm">' + esc(d.fileName) + '</span>' + (d.fromGlobal ? '<span class="fi-global">全局</span>' : '') + '</div><button class="btn-ghost" data-ren-clear-roster="1">移除</button></div>' +
           '<div class="att-file-meta">识别到 ' + d.rows.length + ' 名员工 · 工作表「' + esc(d.sheet) + '」</div></div>';
     var mapHtml = renderRosterMap();
     box.innerHTML = '<div class="drop drop-wide" id="renDrop-roster">' +
@@ -99,6 +99,7 @@
     var clr = $('[data-ren-clear-roster]');
     if (clr) clr.addEventListener('click', function () {
       state.roster = null; state.rosterMeta = null; state.ran = false; state.res = null;
+      state.rosterDismissed = true;
       renderRoster(); renderResults();
     });
     $$('[data-ren-map]').forEach(function (sel) {
@@ -145,7 +146,7 @@
       try { wb = XLSX.read(new Uint8Array(buf), { type: 'array' }); }
       catch (e) { toast('解析失败：' + file.name, 'warn'); return; }
       var meta = R.parseRosterMeta(wb);
-      state.ran = false; state.res = null;
+      state.ran = false; state.res = null; state.rosterDismissed = false;
       if (meta.error) {
         state.rosterMeta = null;
         state.roster = { error: meta.error, fileName: file.name };
@@ -165,6 +166,23 @@
       }
       renderRoster(); renderResults();
     });
+  }
+
+  /* 全局花名册兜底：本模块没传花名册、用户没主动清空过时，用总览页的全局花名册 */
+  function applyGlobalRoster() {
+    if (!window.GlobalRoster || !window.GlobalRoster.has()) return;
+    if (state.roster && !state.roster.error) return;
+    if (state.rosterDismissed) return;
+    var wb = window.GlobalRoster.getWorkbook();
+    if (!wb) return;
+    var meta = R.parseRosterMeta(wb);
+    if (meta.error) return;
+    meta.fileName = window.GlobalRoster.getName();
+    var r = R.extractRoster(meta, meta.cols);
+    if (r.error) return;
+    state.rosterMeta = meta;
+    state.roster = { sheet: r.sheet, rows: r.rows, fileName: meta.fileName, fromGlobal: true };
+    state.ran = false; state.res = null;
   }
 
   /* ---------------- 资料模块区 ---------------- */
@@ -632,6 +650,7 @@
   window.RenApp = {
     onShow: function () {
       state.tplCfg = loadTplCfg();
+      applyGlobalRoster();
       renderRoster();
       renderGrid();
       renderChk();
@@ -639,6 +658,11 @@
       bindAddBtn();
       bindExtInput();
       renderResults();
+    },
+    onGlobalRoster: function () {
+      state.rosterDismissed = false; state.roster = null; state.rosterMeta = null;
+      applyGlobalRoster();
+      renderRoster(); renderResults();
     },
     _test: {
       setLimits: function (total, count) { MAX_TOTAL = total; MAX_COUNT = count; },

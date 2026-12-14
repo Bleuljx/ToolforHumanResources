@@ -67,7 +67,7 @@
         z.key === 'emp' ? ('识别到 ' + d.rows.length + ' 名员工 · 工作表「' + esc(d.sheet) + '」') :
         ('识别到 ' + (d.count || 0) + ' 条上期反馈 · 工作表「' + esc(d.sheet) + '」');
       info = '<div class="file-item"><div class="fi-head"><div class="fi-name"><span class="fi-dot" style="background:var(--green)"></span>' +
-        '<span class="fi-nm">' + esc(d.fileName) + '</span></div>' +
+        '<span class="fi-nm">' + esc(d.fileName) + '</span>' + (d.fromGlobal ? '<span class="fi-global">全局</span>' : '') + '</div>' +
         '<button class="btn-ghost" data-idle-clear="' + z.key + '">移除</button></div>' +
         '<div class="att-file-meta">' + txt + '</div></div>';
     }
@@ -116,6 +116,7 @@
         toast(file.name + '：' + parsed.error, 'warn');
       } else {
         state[key] = parsed;
+        if (key === 'emp') state.empDismissed = false;
         if (key === 'prev') { collectPrev(parsed); }
         if (parsed.warnings && parsed.warnings.length) toast(file.name + '：' + parsed.warnings[0], 'warn');
         state.ran = false;
@@ -137,10 +138,25 @@
 
   function clearZone(key) {
     state[key] = null;
+    if (key === 'emp') state.empDismissed = true;   // 用户主动清空后，不再自动注入全局花名册
     if (key === 'prev') { state.prevIds = []; state.prevById = {}; state.prevByName = {}; }
     state.ran = false;
     renderZones();
     renderResults();
+  }
+
+  /* 全局花名册兜底：本模块没传花名册、且用户没有主动清空过时，用总览页的全局花名册 */
+  function applyGlobalRoster() {
+    if (!window.GlobalRoster || !window.GlobalRoster.has()) return;
+    if (state.emp && !state.emp.error) return;          // 已有自己的花名册
+    if (state.empDismissed) return;                     // 用户主动清空过
+    var wb = window.GlobalRoster.getWorkbook();
+    if (!wb) return;
+    var parsed = I.parseFile(wb, 'emp', window.GlobalRoster.getName());
+    if (parsed.error) return;
+    parsed.fromGlobal = true;
+    state.emp = parsed;
+    state.ran = false;
   }
 
   /* ---------------- 核对 ---------------- */
@@ -528,6 +544,14 @@
   document.addEventListener('DOMContentLoaded', bind);
   window.IdleApp = {
     onShow: function () {
+      applyGlobalRoster();
+      renderZones();
+      renderResults();
+    },
+    onGlobalRoster: function () {
+      state.empDismissed = false;
+      state.emp = null;
+      applyGlobalRoster();
       renderZones();
       renderResults();
     }
