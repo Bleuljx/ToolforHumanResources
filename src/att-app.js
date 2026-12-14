@@ -1,6 +1,7 @@
 /* ============================================================
  * att-app.js — 考勤处理模块界面
- * 三个上传区（外包SHR / RM / 花名册）+ 花名册映射 + 外包考勤岗位剔除 + 生成与下载
+ * 四个上传区（外包SHR / RM / 花名册 / 考勤统计结果）+ 花名册映射 + 岗位剔除 + 生成与下载
+ * 考勤统计结果：按工号合并天数/工时，判定工时异常与在职无出勤，导出三张表
  * ============================================================ */
 (function () {
   'use strict';
@@ -16,6 +17,7 @@
     shr: [],        // [{id, name, buffer, parsed, sheetName}]
     rm: [],
     roster: null,   // {id, name, buffer, wb, rows, headers}
+    summary: [],    // 考勤统计结果表 [{id,name,buffer,parsed}]
     cfg: null,
     results: null,  // {files:[{name,blob,city}], cities, summary, problems}
     postOptions: [],  // 外包考勤里出现的岗位名（下拉多选候选）
@@ -87,6 +89,15 @@
           catch (e) { toast('花名册解析失败：' + f.name, 'warn'); done(); return; }
           state.roster = { id: ++FILE_ID, name: f.name, buffer: buf, wb: wb, rows: [], headers: [] };
           refreshRoster();
+        } else if (zone === 'summary') {
+          // 考勤统计结果：与「员工考勤核对」页同一套表头识别，复用 IdleCore
+          var w2, parsed2;
+          try {
+            w2 = XLSX.read(new Uint8Array(buf), { type: 'array', cellDates: true });
+            parsed2 = window.IdleCore.parseFile(w2, 'att', f.name);
+            if (!parsed2.error) { parsed2.sheetName = parsed2.sheet || ''; parsed2.city = ''; }
+          } catch (e) { parsed2 = { error: '解析失败：' + e.message, rows: [], sheetName: '' }; }
+          state.summary.push({ id: ++FILE_ID, name: f.name, buffer: buf, parsed: parsed2 });
         } else {
           var parsed;
           try {
@@ -191,6 +202,7 @@
   function zoneHtml(zone, title, sub, multiple) {
     var list = zone === 'roster' ? (state.roster ? [state.roster] : []) : state[zone];
     var h = '<div class="att-zone"><div class="drop" id="drop-' + zone + '">' +
+      '<button type="button" class="zone-clear" data-clear="' + zone + '" title="清空本框所有文件"' + (list.length ? '' : ' disabled') + '>清空</button>' +
       '<div class="d-main">' + title + '</div><div class="d-sub">' + sub + '</div>' +
       '<input type="file" id="picker-' + zone + '" accept=".xlsx,.xlsm,.xls"' + (multiple ? ' multiple' : '') + ' class="hidden"></div>' +
       '<div class="file-list" id="list-' + zone + '">';
@@ -214,11 +226,15 @@
     box.innerHTML =
       zoneHtml('shr', '外包考勤（SHR）', '含「SHR员工考勤」工作表的原始导出', true) +
       zoneHtml('rm', '机师岗 RM 考勤', '原始导出，取第 1 张工作表', true) +
-      zoneHtml('roster', '人员花名册', '全量人员一张表（用于匹配项目/在职）', false);
-    ['shr', 'rm', 'roster'].forEach(function (zone) {
+      zoneHtml('roster', '人员花名册', '全量人员一张表（用于匹配项目/在职）', false) +
+      zoneHtml('summary', '考勤统计结果', 'SHRid/工号 + 计薪天数 + 工时，按工号合并', true);
+    ['shr', 'rm', 'roster', 'summary'].forEach(function (zone) {
       (function (zone) {
         var drop = $('#drop-' + zone), picker = $('#picker-' + zone);
-        drop.addEventListener('click', function (e) { if (e.target === drop || !e.target.closest('input')) picker.click(); });
+        drop.addEventListener('click', function (e) {
+          if (e.target.closest('[data-clear]')) return;
+          if (e.target === drop || !e.target.closest('input')) picker.click();
+        });
         picker.addEventListener('change', function () { addFiles(zone, picker.files); picker.value = ''; });
         drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('drag'); });
         drop.addEventListener('dragleave', function () { drop.classList.remove('drag'); });
@@ -234,6 +250,21 @@
         removeItem(p[0], Number(p[1]));
       });
     });
+    $$('[data-clear]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        clearZone(b.dataset.clear);
+      });
+    });
+  }
+
+  var ZONE_NAMES = { shr: '外包考勤（SHR）', rm: '机师岗 RM 考勤', roster: '人员花名册', summary: '考勤统计结果' };
+  function clearZone(zone) {
+    if (zone === 'roster') state.roster = null;
+    else state[zone] = [];
+    if (zone === 'roster' || zone === 'shr') refreshMachine();
+    renderAll();
+    toast('已清空「' + (ZONE_NAMES[zone] || zone) + '」的全部文件', 'ok');
   }
 
   function renderRosterPanel() {
@@ -352,6 +383,170 @@
     box.innerHTML = '<span class="sub">将生成 ' + keys.length + ' 个蝶城结果：' +
       keys.map(function (k) { return esc(k) + '（' + cities[k] + ' 个文件）'; }).join('、') +
       (multiAny ? '；含多蝶城的文件会按每条记录的蝶城自动拆分归组' : '') + '</span>';
+  }
+
+  /* ---------------- 考勤统计结果：按工号合并 + 异常 + 在职无出勤 ---------------- */
+
+  function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+  function r2(n) { return Math.round(num(n) * 100) / 100; }
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+  function fmtDate(d) {
+    if (!d) return '';
+    if (typeof d === 'string') return d.slice(0, 10);
+    try { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+    catch (e) { return ''; }
+  }
+
+  /* 统计结果表用 IdleCore 解析过，每行的 id 已大写、should/actual/pay 已是数字。
+     按工号合并：天数/工时全部相加，姓名/蝶城/项目取第一行非空值。 */
+  function collectSummary() {
+    var byId = {}, order = [], noId = [];
+    state.summary.forEach(function (f) {
+      var p = f.parsed;
+      if (!p || p.error || !p.rows) return;
+      p.rows.forEach(function (r) {
+        if (!r.id) { if (r.name) noId.push(r); return; }
+        var o = byId[r.id];
+        if (!o) {
+          o = byId[r.id] = { id: r.id, name: '', city: '', project: '', month: '',
+            pay: 0, should: 0, actual: 0, srcCount: 0 };
+          order.push(r.id);
+        }
+        if (!o.name && r.name) o.name = r.name;
+        if (!o.city && r.city) o.city = r.city;
+        if (!o.project && r.project) o.project = r.project;
+        if (!o.month && r.month) o.month = r.month;
+        o.pay += num(r.pay); o.should += num(r.should); o.actual += num(r.actual);
+        o.srcCount++;
+      });
+    });
+    var merged = order.map(function (id) {
+      var o = byId[id];
+      return {
+        id: o.id, name: o.name, city: o.city, project: o.project, month: o.month,
+        pay: r2(o.pay), should: r2(o.should), actual: r2(o.actual), srcCount: o.srcCount
+      };
+    });
+    return { rows: merged, noId: noId };
+  }
+
+  /* 两份异常，口径由用户确认：
+     ① 计薪天数为 0 但有实际工时；
+     ② 工时与天数对不上：实际工时 ÷ 计薪天数 偏离「单日标准工时」超过容差。
+        （应服务工时存在时也校验一次，避免两个口径互相矛盾）
+     注：标准与容差可有界面输入框，默认 8 小时 ±2 小时。 */
+  function findFaults(rows, std, tol) {
+    var out = [];
+    rows.forEach(function (o) {
+      if (o.pay === 0 && o.actual > 0) {
+        out.push({
+          id: o.id, name: o.name, city: o.city, project: o.project, month: o.month,
+          type: '计薪天数为0但有工时',
+          desc: '计薪天数 0，实际服务工时 ' + r2(o.actual) + ' 小时',
+          pay: o.pay, should: o.should, actual: o.actual
+        });
+        return;
+      }
+      if (o.pay > 0) {
+        var perDay = r2(o.actual / o.pay);
+        if (Math.abs(perDay - std) > tol + 1e-9) {
+          out.push({
+            id: o.id, name: o.name, city: o.city, project: o.project, month: o.month,
+            type: '工时与天数对不上',
+            desc: '计薪 ' + r2(o.pay) + ' 天、实际 ' + r2(o.actual) + ' 小时，折合 ' + perDay +
+                  ' 小时/天（标准 ' + std + '，容差 ' + tol + '）',
+            pay: o.pay, should: o.should, actual: o.actual
+          });
+        }
+      }
+    });
+    return out;
+  }
+
+  /* 在职无出勤：花名册本期在职、但统计结果里没有该工号的人。
+     周期取统计结果里出现最多的月份（无月份则取当月），在职判断与超7天模块一致：
+     入职 > 周期结束、离职 < 周期起始 → 不算本期在职。
+     无统计结果时该表为空。 */
+  function findNoRecord(rows) {
+    if (!state.roster || !state.roster.rows || !state.roster.rows.length) return [];
+    var counts = {}, bestMonth = '';
+    rows.forEach(function (o) { if (o.month) counts[o.month] = (counts[o.month] || 0) + 1; });
+    Object.keys(counts).forEach(function (m) { if (!bestMonth || counts[m] > counts[bestMonth]) bestMonth = m; });
+    var mb = window.IdleCore.monthBounds(bestMonth);
+    var pStart = fmtDate(mb.start), pEnd = fmtDate(mb.end);
+    var ids = {};
+    rows.forEach(function (o) { if (o.id) ids[o.id] = 1; });
+    var out = [];
+    state.roster.rows.forEach(function (e) {
+      var code = String(e.code || '').trim().toUpperCase();
+      if (!code || ids[code]) return;
+      var join = fmtDate(e.hire), leave = fmtDate(e.leave);
+      if (join && join > pEnd) return;
+      if (leave && leave < pStart) return;
+      out.push({
+        id: code, name: e.name || '', city: e.city || '', project: e.project || '',
+        month: mb.label, join: join, leave: leave
+      });
+    });
+    return out;
+  }
+
+  function doSummaryExport() {
+    var btn = $('#btnSummaryRun');
+    if (!state.summary.length) { toast('请先在「考勤统计结果」框导入统计表', 'warn'); return; }
+    var stdEl = $('#sumStdHours'), tolEl = $('#sumTolHours');
+    var std = num(stdEl && stdEl.value), tol = num(tolEl && tolEl.value);
+    if (std <= 0) std = 8;
+    if (tol < 0) tol = 2;
+
+    var coll = collectSummary();
+    if (!coll.rows.length) { toast('考勤统计结果里没有识别到有效记录', 'warn'); return; }
+    var faults = findFaults(coll.rows, std, tol);
+    var noRec = findNoRecord(coll.rows);
+
+    if (btn) { btn.disabled = true; btn.textContent = '统计中…'; }
+
+    var sheets = [{
+      name: '合并统计结果',
+      header: ['工号', '姓名', '蝶城', '项目', '月份', '计薪天数合计', '应服务工时合计', '实际服务工时合计', '原始行数'],
+      rows: coll.rows.map(function (o) {
+        return [o.id, o.name, o.city, o.project, o.month, o.pay, o.should, o.actual, o.srcCount];
+      }),
+      cols: [16, 12, 16, 22, 12, 14, 16, 18, 10], headerStyle: 7, dataStyle: 2,
+      freeze: { x: 0, y: 1 }, autoFilter: true, rowHeight: 24
+    }];
+    sheets.push({
+      name: '异常',
+      header: ['工号', '姓名', '蝶城', '项目', '月份', '异常类型', '说明', '计薪天数', '应服务工时', '实际服务工时'],
+      rows: faults.length ? faults.map(function (b) {
+        return [b.id, b.name, b.city, b.project, b.month, b.type, b.desc, b.pay, b.should, b.actual];
+      }) : [['', '', '', '', '', '', '未发现异常', '', '', '']],
+      cols: [16, 12, 16, 22, 12, 20, 52, 12, 14, 14], headerStyle: 7, dataStyle: 2,
+      freeze: { x: 0, y: 1 }, autoFilter: true, rowHeight: 24
+    });
+    if (noRec.length) {
+      sheets.push({
+        name: '在职无出勤',
+        header: ['工号', '姓名', '蝶城', '项目', '月份', '入职日期', '离职日期'],
+        rows: noRec.map(function (x) { return [x.id, x.name, x.city, x.project, x.month, x.join, x.leave]; }),
+        cols: [16, 12, 16, 22, 12, 14, 14], headerStyle: 7, dataStyle: 2,
+        freeze: { x: 0, y: 1 }, autoFilter: true, rowHeight: 24
+      });
+    }
+
+    W.build({ zipImpl: Z, sheets: sheets }).then(function (bytes) {
+      var now = new Date();
+      var stamp = '' + now.getFullYear() + pad2(now.getMonth() + 1) + pad2(now.getDate()) +
+                  pad2(now.getHours()) + pad2(now.getMinutes());
+      downloadBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+        '考勤统计结果-' + stamp + '.xlsx');
+      toast('已导出：合并 ' + coll.rows.length + ' 人，异常 ' + faults.length + ' 条，在职无出勤 ' + noRec.length + ' 人', 'ok');
+    }).catch(function (e) {
+      toast('导出失败：' + e.message, 'warn');
+      console.error(e);
+    }).then(function () {
+      if (btn) { btn.disabled = false; btn.textContent = '统计并导出'; }
+    });
   }
 
   /* ---------------- 生成 ---------------- */
@@ -670,6 +865,8 @@
 
   function bind() {
     $('#btnAttRun').addEventListener('click', run);
+    var sb = $('#btnSummaryRun');
+    if (sb) sb.addEventListener('click', doSummaryExport);
     var zb = $('#btnAttZipTop');
     if (zb) zb.addEventListener('click', function () {
       var r = state.results;

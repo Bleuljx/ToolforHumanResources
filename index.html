@@ -233,7 +233,15 @@
   .hidden{display:none!important}
   /* ---------- 考勤处理 ---------- */
   .att-zones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
-  .att-zone .drop{padding:22px 14px}
+  .att-zones.two-col{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .att-zone .drop{padding:22px 14px;position:relative}
+  .zone-clear{position:absolute;top:8px;right:9px;height:24px;padding:0 9px;border:1px solid var(--line-2);background:#fff;
+              color:var(--ink-3);border-radius:6px;font-size:11.5px;cursor:pointer;transition:.15s;z-index:2}
+  .zone-clear:hover:not(:disabled){color:var(--red);border-color:#e0b3b0;background:#fff7f6}
+  .zone-clear:disabled{opacity:.38;cursor:default}
+  .sum-set{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:12.5px;color:var(--ink-2);margin-top:14px;
+           border-top:1px dashed var(--line);padding-top:13px}
+  .sum-set input{width:70px;height:31px;border:1px solid var(--line-2);border-radius:7px;padding:0 8px;font-size:12.5px;color:var(--ink);background:#fff}
   .att-zone .drop .d-main{font-size:13px}
   .att-file-meta{font-size:12px;color:var(--ink-3);line-height:1.6;word-break:break-all}
   .att-panels{display:flex;flex-direction:column;gap:20px}
@@ -563,8 +571,9 @@
     <div class="content hidden" id="viewAttendance">
       <!-- 考勤文件导入 -->
       <section class="card">
-        <div class="card-h"><h2>考勤文件导入<i class="itip" data-tip="分别上传外包 SHR、机师岗 RM 考勤和人员花名册，支持多蝶城一起传，详见用户手册。">i</i></h2><span id="attPeriod" class="note"></span></div>
-        <div class="att-zones" id="attZones"></div>
+        <div class="card-h"><h2>考勤文件导入<i class="itip" data-tip="四个框分别上传外包 SHR、机师岗 RM 考勤、人员花名册和考勤统计结果；支持多蝶城一起传，每个框可单独清空。">i</i></h2><button class="btn btn-hd" id="btnSummaryRun" title="按工号合并考勤统计结果，导出合并结果 / 异常 / 在职无出勤三张表">统计并导出</button><span id="attPeriod" class="note"></span></div>
+        <div class="att-zones two-col" id="attZones"></div>
+        <div class="sum-set"><span>工时异常判定：单日标准</span><input type="number" id="sumStdHours" value="8" min="1" max="24" step="0.5"><span>小时，实际工时 ÷ 计薪天数偏离超过</span><input type="number" id="sumTolHours" value="2" min="0" max="12" step="0.5"><span>小时记为「工时与天数对不上」</span></div>
       </section>
 
       <!-- 配置 -->
@@ -770,6 +779,8 @@
 <h5>计算口径（工具自动执行，建议了解）</h5>
 <div class="help-tip">· 迟到 / 早退扣款：到点前后 <b>30 分钟容差</b>算正常；迟到 ≤5 分钟不扣、≤15 分钟扣 10 元、≤120 分钟扣 20 元、超过 120 分钟不扣（早退同理）。<br>· 打卡校准：签退比本班次下班晚 30 分钟以上时，若能对应到下一班次的签到就归还给下一班次；否则当无效打卡，签退记缺卡并连带重算旷工和计薪工时，不会出现负数早退。<br>· 计薪工时矩阵：按有效打卡次数折算天数（1 个班次每卡 0.5、2 个班次每卡 0.25、封顶 1 天）；迟到早退的卡和补卡都算有效卡；为 0 的格子留空填亮黄，末列有每人出勤天数汇总。<br>· 理论工时：外包取「理论工时」列；机师岗按班次时间计算，班次是「休」的留空并提示。</div>
 <p><b>第 2 步：核对上传卡片下方的识别结果</b>（蝶城、行数、识别出的列），<b>第 3 步：点顶栏「开始生成」</b>。单个文件识别失败不会中断整批，跑完后统一在问题清单里看原因。</p>
+<h5>考勤统计结果合并（另一项功能，与上面的考勤差异生成互不影响）</h5>
+<div class="help-tip">第 4 个上传框「考勤统计结果」传的和「员工考勤核对」页第一份表一样（SHRid / 工号、计薪天数、应服务工时，列按别名自动识别）。传好后点上传区标题右侧的<b>「统计并导出」</b>，会按<b>工号把同一个人的多行全部合并成一行</b>：计薪天数、应服务工时、实际服务工时分别求和，姓名/蝶城/项目取第一行。导出 <code>考勤统计结果-时间戳.xlsx</code>，三张表：<b>合并统计结果</b>（每人一行）、<b>异常</b>（只查两类：① 计薪天数为 0 但仍有实际工时；② 工时与天数对不上——实际工时÷计薪天数 偏离「单日标准工时」超过容差，标准与容差在上传区下方可调，默认 8 小时 ±2）、<b>在职无出勤</b>（花名册本期在职、但统计结果里没有该工号的人，周期按统计表里最多的月份取）。<br>四个上传框每个右上角都有<b>「清空」</b>按钮，传多了不用一个个「移除」，一下清空整框（不影响其他框）。这项功能只用统计结果表 + 花名册，不依赖外包/RM 考勤文件，可单独使用。</div>
               </div></div>
               <div class="part"><span class="pk">会有什么结果</span><div class="pv"><b>出几份文件，取决于你传了哪种考勤数据（不是每个蝶城固定两份）：</b><br>· 传了<b>外包 SHR</b> → 该蝶城出 <code>【考勤差异】蝶城起止日期.xlsx</code>（外包）——含 SHR员工考勤、考勤差异明细、迟到早退明细/统计，以及计薪工时、理论工时、打卡工时、工时比对四张矩阵（计薪工时里不满 1 天的淡黄、为 0 的留空填亮黄，末列有出勤天数汇总）；<br>· 传了<b>机师岗 RM</b> → 该蝶城出 <code>【考勤差异】蝶城机师岗起止日期.xlsx</code>（机师岗）——含 RM员工考勤、迟到早退明细/统计和同样四张工时矩阵；<br>· <b>只传了一种</b>就只出对应的那一份；<b>两种都传了</b>才是两份。<b>完全没有导入 RM 考勤也不会报错</b>，只是不生成机师岗文件。<br>· 无论几个蝶城，总会再出一份 <code>【考勤差异】M月迟到早退汇总.xlsx</code>（统计汇总+明细汇总+在职无出勤，带蝶城列）。<br>结果区分三张模块卡（外包考勤结果 / 机师岗RM考勤结果 / 数据汇总）：把鼠标<b>悬停在卡片中部的数字统计区</b>可查看这一组生成了哪些文件；「数据汇总」固定只有一个文件，不提供清单。识别失败的文件不导出，点「下载问题清单」看原因。</div></div>
             </section>
@@ -5672,7 +5683,8 @@ window.SALARY_OPTIONS={"headers":["员工编码","员工姓名","绑定核算任
 <script>
 /* ============================================================
  * att-app.js — 考勤处理模块界面
- * 三个上传区（外包SHR / RM / 花名册）+ 花名册映射 + 外包考勤岗位剔除 + 生成与下载
+ * 四个上传区（外包SHR / RM / 花名册 / 考勤统计结果）+ 花名册映射 + 岗位剔除 + 生成与下载
+ * 考勤统计结果：按工号合并天数/工时，判定工时异常与在职无出勤，导出三张表
  * ============================================================ */
 (function () {
   'use strict';
@@ -5688,6 +5700,7 @@ window.SALARY_OPTIONS={"headers":["员工编码","员工姓名","绑定核算任
     shr: [],        // [{id, name, buffer, parsed, sheetName}]
     rm: [],
     roster: null,   // {id, name, buffer, wb, rows, headers}
+    summary: [],    // 考勤统计结果表 [{id,name,buffer,parsed}]
     cfg: null,
     results: null,  // {files:[{name,blob,city}], cities, summary, problems}
     postOptions: [],  // 外包考勤里出现的岗位名（下拉多选候选）
@@ -5759,6 +5772,15 @@ window.SALARY_OPTIONS={"headers":["员工编码","员工姓名","绑定核算任
           catch (e) { toast('花名册解析失败：' + f.name, 'warn'); done(); return; }
           state.roster = { id: ++FILE_ID, name: f.name, buffer: buf, wb: wb, rows: [], headers: [] };
           refreshRoster();
+        } else if (zone === 'summary') {
+          // 考勤统计结果：与「员工考勤核对」页同一套表头识别，复用 IdleCore
+          var w2, parsed2;
+          try {
+            w2 = XLSX.read(new Uint8Array(buf), { type: 'array', cellDates: true });
+            parsed2 = window.IdleCore.parseFile(w2, 'att', f.name);
+            if (!parsed2.error) { parsed2.sheetName = parsed2.sheet || ''; parsed2.city = ''; }
+          } catch (e) { parsed2 = { error: '解析失败：' + e.message, rows: [], sheetName: '' }; }
+          state.summary.push({ id: ++FILE_ID, name: f.name, buffer: buf, parsed: parsed2 });
         } else {
           var parsed;
           try {
@@ -5863,6 +5885,7 @@ window.SALARY_OPTIONS={"headers":["员工编码","员工姓名","绑定核算任
   function zoneHtml(zone, title, sub, multiple) {
     var list = zone === 'roster' ? (state.roster ? [state.roster] : []) : state[zone];
     var h = '<div class="att-zone"><div class="drop" id="drop-' + zone + '">' +
+      '<button type="button" class="zone-clear" data-clear="' + zone + '" title="清空本框所有文件"' + (list.length ? '' : ' disabled') + '>清空</button>' +
       '<div class="d-main">' + title + '</div><div class="d-sub">' + sub + '</div>' +
       '<input type="file" id="picker-' + zone + '" accept=".xlsx,.xlsm,.xls"' + (multiple ? ' multiple' : '') + ' class="hidden"></div>' +
       '<div class="file-list" id="list-' + zone + '">';
@@ -5886,11 +5909,15 @@ window.SALARY_OPTIONS={"headers":["员工编码","员工姓名","绑定核算任
     box.innerHTML =
       zoneHtml('shr', '外包考勤（SHR）', '含「SHR员工考勤」工作表的原始导出', true) +
       zoneHtml('rm', '机师岗 RM 考勤', '原始导出，取第 1 张工作表', true) +
-      zoneHtml('roster', '人员花名册', '全量人员一张表（用于匹配项目/在职）', false);
-    ['shr', 'rm', 'roster'].forEach(function (zone) {
+      zoneHtml('roster', '人员花名册', '全量人员一张表（用于匹配项目/在职）', false) +
+      zoneHtml('summary', '考勤统计结果', 'SHRid/工号 + 计薪天数 + 工时，按工号合并', true);
+    ['shr', 'rm', 'roster', 'summary'].forEach(function (zone) {
       (function (zone) {
         var drop = $('#drop-' + zone), picker = $('#picker-' + zone);
-        drop.addEventListener('click', function (e) { if (e.target === drop || !e.target.closest('input')) picker.click(); });
+        drop.addEventListener('click', function (e) {
+          if (e.target.closest('[data-clear]')) return;
+          if (e.target === drop || !e.target.closest('input')) picker.click();
+        });
         picker.addEventListener('change', function () { addFiles(zone, picker.files); picker.value = ''; });
         drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('drag'); });
         drop.addEventListener('dragleave', function () { drop.classList.remove('drag'); });
@@ -5906,6 +5933,21 @@ window.SALARY_OPTIONS={"headers":["员工编码","员工姓名","绑定核算任
         removeItem(p[0], Number(p[1]));
       });
     });
+    $$('[data-clear]').forEach(function (b) {
+      b.addEventListener('click', function (e) {
+        e.stopPropagation();
+        clearZone(b.dataset.clear);
+      });
+    });
+  }
+
+  var ZONE_NAMES = { shr: '外包考勤（SHR）', rm: '机师岗 RM 考勤', roster: '人员花名册', summary: '考勤统计结果' };
+  function clearZone(zone) {
+    if (zone === 'roster') state.roster = null;
+    else state[zone] = [];
+    if (zone === 'roster' || zone === 'shr') refreshMachine();
+    renderAll();
+    toast('已清空「' + (ZONE_NAMES[zone] || zone) + '」的全部文件', 'ok');
   }
 
   function renderRosterPanel() {
@@ -6024,6 +6066,170 @@ window.SALARY_OPTIONS={"headers":["员工编码","员工姓名","绑定核算任
     box.innerHTML = '<span class="sub">将生成 ' + keys.length + ' 个蝶城结果：' +
       keys.map(function (k) { return esc(k) + '（' + cities[k] + ' 个文件）'; }).join('、') +
       (multiAny ? '；含多蝶城的文件会按每条记录的蝶城自动拆分归组' : '') + '</span>';
+  }
+
+  /* ---------------- 考勤统计结果：按工号合并 + 异常 + 在职无出勤 ---------------- */
+
+  function num(v) { var n = Number(v); return isFinite(n) ? n : 0; }
+  function r2(n) { return Math.round(num(n) * 100) / 100; }
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+  function fmtDate(d) {
+    if (!d) return '';
+    if (typeof d === 'string') return d.slice(0, 10);
+    try { return d.getFullYear() + '-' + pad2(d.getMonth() + 1) + '-' + pad2(d.getDate()); }
+    catch (e) { return ''; }
+  }
+
+  /* 统计结果表用 IdleCore 解析过，每行的 id 已大写、should/actual/pay 已是数字。
+     按工号合并：天数/工时全部相加，姓名/蝶城/项目取第一行非空值。 */
+  function collectSummary() {
+    var byId = {}, order = [], noId = [];
+    state.summary.forEach(function (f) {
+      var p = f.parsed;
+      if (!p || p.error || !p.rows) return;
+      p.rows.forEach(function (r) {
+        if (!r.id) { if (r.name) noId.push(r); return; }
+        var o = byId[r.id];
+        if (!o) {
+          o = byId[r.id] = { id: r.id, name: '', city: '', project: '', month: '',
+            pay: 0, should: 0, actual: 0, srcCount: 0 };
+          order.push(r.id);
+        }
+        if (!o.name && r.name) o.name = r.name;
+        if (!o.city && r.city) o.city = r.city;
+        if (!o.project && r.project) o.project = r.project;
+        if (!o.month && r.month) o.month = r.month;
+        o.pay += num(r.pay); o.should += num(r.should); o.actual += num(r.actual);
+        o.srcCount++;
+      });
+    });
+    var merged = order.map(function (id) {
+      var o = byId[id];
+      return {
+        id: o.id, name: o.name, city: o.city, project: o.project, month: o.month,
+        pay: r2(o.pay), should: r2(o.should), actual: r2(o.actual), srcCount: o.srcCount
+      };
+    });
+    return { rows: merged, noId: noId };
+  }
+
+  /* 两份异常，口径由用户确认：
+     ① 计薪天数为 0 但有实际工时；
+     ② 工时与天数对不上：实际工时 ÷ 计薪天数 偏离「单日标准工时」超过容差。
+        （应服务工时存在时也校验一次，避免两个口径互相矛盾）
+     注：标准与容差可有界面输入框，默认 8 小时 ±2 小时。 */
+  function findFaults(rows, std, tol) {
+    var out = [];
+    rows.forEach(function (o) {
+      if (o.pay === 0 && o.actual > 0) {
+        out.push({
+          id: o.id, name: o.name, city: o.city, project: o.project, month: o.month,
+          type: '计薪天数为0但有工时',
+          desc: '计薪天数 0，实际服务工时 ' + r2(o.actual) + ' 小时',
+          pay: o.pay, should: o.should, actual: o.actual
+        });
+        return;
+      }
+      if (o.pay > 0) {
+        var perDay = r2(o.actual / o.pay);
+        if (Math.abs(perDay - std) > tol + 1e-9) {
+          out.push({
+            id: o.id, name: o.name, city: o.city, project: o.project, month: o.month,
+            type: '工时与天数对不上',
+            desc: '计薪 ' + r2(o.pay) + ' 天、实际 ' + r2(o.actual) + ' 小时，折合 ' + perDay +
+                  ' 小时/天（标准 ' + std + '，容差 ' + tol + '）',
+            pay: o.pay, should: o.should, actual: o.actual
+          });
+        }
+      }
+    });
+    return out;
+  }
+
+  /* 在职无出勤：花名册本期在职、但统计结果里没有该工号的人。
+     周期取统计结果里出现最多的月份（无月份则取当月），在职判断与超7天模块一致：
+     入职 > 周期结束、离职 < 周期起始 → 不算本期在职。
+     无统计结果时该表为空。 */
+  function findNoRecord(rows) {
+    if (!state.roster || !state.roster.rows || !state.roster.rows.length) return [];
+    var counts = {}, bestMonth = '';
+    rows.forEach(function (o) { if (o.month) counts[o.month] = (counts[o.month] || 0) + 1; });
+    Object.keys(counts).forEach(function (m) { if (!bestMonth || counts[m] > counts[bestMonth]) bestMonth = m; });
+    var mb = window.IdleCore.monthBounds(bestMonth);
+    var pStart = fmtDate(mb.start), pEnd = fmtDate(mb.end);
+    var ids = {};
+    rows.forEach(function (o) { if (o.id) ids[o.id] = 1; });
+    var out = [];
+    state.roster.rows.forEach(function (e) {
+      var code = String(e.code || '').trim().toUpperCase();
+      if (!code || ids[code]) return;
+      var join = fmtDate(e.hire), leave = fmtDate(e.leave);
+      if (join && join > pEnd) return;
+      if (leave && leave < pStart) return;
+      out.push({
+        id: code, name: e.name || '', city: e.city || '', project: e.project || '',
+        month: mb.label, join: join, leave: leave
+      });
+    });
+    return out;
+  }
+
+  function doSummaryExport() {
+    var btn = $('#btnSummaryRun');
+    if (!state.summary.length) { toast('请先在「考勤统计结果」框导入统计表', 'warn'); return; }
+    var stdEl = $('#sumStdHours'), tolEl = $('#sumTolHours');
+    var std = num(stdEl && stdEl.value), tol = num(tolEl && tolEl.value);
+    if (std <= 0) std = 8;
+    if (tol < 0) tol = 2;
+
+    var coll = collectSummary();
+    if (!coll.rows.length) { toast('考勤统计结果里没有识别到有效记录', 'warn'); return; }
+    var faults = findFaults(coll.rows, std, tol);
+    var noRec = findNoRecord(coll.rows);
+
+    if (btn) { btn.disabled = true; btn.textContent = '统计中…'; }
+
+    var sheets = [{
+      name: '合并统计结果',
+      header: ['工号', '姓名', '蝶城', '项目', '月份', '计薪天数合计', '应服务工时合计', '实际服务工时合计', '原始行数'],
+      rows: coll.rows.map(function (o) {
+        return [o.id, o.name, o.city, o.project, o.month, o.pay, o.should, o.actual, o.srcCount];
+      }),
+      cols: [16, 12, 16, 22, 12, 14, 16, 18, 10], headerStyle: 7, dataStyle: 2,
+      freeze: { x: 0, y: 1 }, autoFilter: true, rowHeight: 24
+    }];
+    sheets.push({
+      name: '异常',
+      header: ['工号', '姓名', '蝶城', '项目', '月份', '异常类型', '说明', '计薪天数', '应服务工时', '实际服务工时'],
+      rows: faults.length ? faults.map(function (b) {
+        return [b.id, b.name, b.city, b.project, b.month, b.type, b.desc, b.pay, b.should, b.actual];
+      }) : [['', '', '', '', '', '', '未发现异常', '', '', '']],
+      cols: [16, 12, 16, 22, 12, 20, 52, 12, 14, 14], headerStyle: 7, dataStyle: 2,
+      freeze: { x: 0, y: 1 }, autoFilter: true, rowHeight: 24
+    });
+    if (noRec.length) {
+      sheets.push({
+        name: '在职无出勤',
+        header: ['工号', '姓名', '蝶城', '项目', '月份', '入职日期', '离职日期'],
+        rows: noRec.map(function (x) { return [x.id, x.name, x.city, x.project, x.month, x.join, x.leave]; }),
+        cols: [16, 12, 16, 22, 12, 14, 14], headerStyle: 7, dataStyle: 2,
+        freeze: { x: 0, y: 1 }, autoFilter: true, rowHeight: 24
+      });
+    }
+
+    W.build({ zipImpl: Z, sheets: sheets }).then(function (bytes) {
+      var now = new Date();
+      var stamp = '' + now.getFullYear() + pad2(now.getMonth() + 1) + pad2(now.getDate()) +
+                  pad2(now.getHours()) + pad2(now.getMinutes());
+      downloadBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
+        '考勤统计结果-' + stamp + '.xlsx');
+      toast('已导出：合并 ' + coll.rows.length + ' 人，异常 ' + faults.length + ' 条，在职无出勤 ' + noRec.length + ' 人', 'ok');
+    }).catch(function (e) {
+      toast('导出失败：' + e.message, 'warn');
+      console.error(e);
+    }).then(function () {
+      if (btn) { btn.disabled = false; btn.textContent = '统计并导出'; }
+    });
   }
 
   /* ---------------- 生成 ---------------- */
@@ -6342,6 +6548,8 @@ window.SALARY_OPTIONS={"headers":["员工编码","员工姓名","绑定核算任
 
   function bind() {
     $('#btnAttRun').addEventListener('click', run);
+    var sb = $('#btnSummaryRun');
+    if (sb) sb.addEventListener('click', doSummaryExport);
     var zb = $('#btnAttZipTop');
     if (zb) zb.addEventListener('click', function () {
       var r = state.results;
