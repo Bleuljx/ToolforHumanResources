@@ -29,6 +29,7 @@
       .replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
   var toastTimer = null;
+  var idlePicker = null;   // 核算周期日历（方案 A，DPicker）
   function toast(msg, type) {
     var t = $('#toast');
     t.textContent = msg;
@@ -200,6 +201,7 @@
     var ps = $('#idlePStart'), pe = $('#idlePEnd');
     if (ps && !ps.value) ps.value = I.fmtDate(r.periodStart);
     if (pe && !pe.value) pe.value = I.fmtDate(r.periodEnd);
+    if (idlePicker) idlePicker.set(ps ? ps.value : '', pe ? pe.value : '');
   }
 
   /* ---------------- 渲染 ---------------- */
@@ -498,6 +500,20 @@
   function bind() {
     if (!$('#viewAbsent')) return;
     renderZones();
+    /* 核算周期：自绘日历（点整框弹日历，选起止两天） */
+    var pHost = $('#idlePeriodPicker');
+    if (pHost && window.DPicker) {
+      idlePicker = window.DPicker.create(pHost, {
+        mode: 'range',
+        start: ($('#idlePStart') || {}).value || '',
+        end: ($('#idlePEnd') || {}).value || '',
+        onChange: function (s, e) {
+          var ps = $('#idlePStart'), pe = $('#idlePEnd');
+          if (ps) ps.value = s;
+          if (pe) pe.value = e;
+        }
+      });
+    }
     var run = $('#btnIdleRun');
     if (run) run.addEventListener('click', doRun);
     /* 上榜口径分段按钮：高亮当前选中项 */
@@ -536,6 +552,7 @@
         if (d > last) d = last;
         pe.value = I.fmtDate(d);
       }
+      if (idlePicker) idlePicker.set(ps ? ps.value : '', pe ? pe.value : '');
       state.ran = false;
       toast('已按数据填周期，请重新点「开始核对」');
     });

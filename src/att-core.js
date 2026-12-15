@@ -243,7 +243,8 @@
       for (var r = 1; r <= Math.min(R, 6); r++) {
         var vals = [], hit = 0;
         for (var c = 1; c <= 40; c++) {
-          var cell = ws[String.fromCharCode(64 + Math.min(c, 26)) + r] || (c > 26 ? null : null);
+          // 注意：列字母要用 xlsxAddr 计算，不能 String.fromCharCode(64+c)——第 27 列起会错位
+          var cell = ws[xlsxAddr(c - 1, r)];
           vals.push(toStr(cell && cell.v != null ? cell.v : (cell ? cell.w : '')));
         }
         var mapped = Object.keys(map).filter(function (k) { return map[k] && vals.indexOf(toStr(map[k])) >= 0; });
@@ -253,23 +254,25 @@
       var colIdx = {};
       headers.forEach(function (h, i) { colIdx[h] = i; });
       for (var rr = headerRow + 1; rr <= R; rr++) {
-        function gv(colName) {
+        function gvRaw(colName) {
           if (!colName) return '';
           var ci = colIdx[colName];
           if (ci == null) return '';
-          var addr = xlsxAddr(ci, rr);
-          var cell = ws[addr];
-          return cell ? toStr(cell.v != null ? cell.v : cell.w) : '';
+          var cell = ws[xlsxAddr(ci, rr)];
+          return cell ? (cell.v != null ? cell.v : (cell.w != null ? cell.w : '')) : '';
         }
+        function gv(colName) { return toStr(gvRaw(colName)); }
+        /* 日期列必须把单元格原始值交给 parseDateKey：
+           刷新后从 sessionStorage 重建的花名册日期可能是 Excel 数字序列号（如 46358），
+           先 toStr 会变成 "46358" 导致解析失败、日期清空 */
         var rec = {
           code: gv(map.code), name: gv(map.name), project: gv(map.project),
-          city: gv(map.city), hire: parseDateKey(gv(map.hire)) || toStr(gv(map.hire)),
-          leave: parseDateKey(gv(map.leave)) || toStr(gv(map.leave)),
+          city: gv(map.city),
+          hire: parseDateKey(gvRaw(map.hire)) || '',
+          leave: parseDateKey(gvRaw(map.leave)) || '',
           raw: true
         };
         if (!rec.code && !rec.name) continue;
-        if (rec.hire && !/^\d{4}-/.test(rec.hire)) rec.hire = '';
-        if (rec.leave && !/^\d{4}-/.test(rec.leave)) rec.leave = '';
         rows.push(rec);
       }
     });

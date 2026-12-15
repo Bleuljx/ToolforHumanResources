@@ -154,12 +154,11 @@
   function rebuildFromPayload(p) {
     var keys = p.keys || PERSIST_KEYS;
     var aoa = [(p.labels || []).slice()];
+    // 日期保持存下来的 'yyyy-MM-dd' 字符串：
+    // 若转成 Date，aoa_to_sheet 会写成 Excel 数字序列号（如 46358），
+    // 考勤等模块按字符串/日期解析时会认不出，日期被当成空 → 全员误判为在职
     (p.rows || []).forEach(function (arr) {
-      aoa.push(arr.map(function (v, i) {
-        var k = keys[i];
-        if ((k === 'join' || k === 'leave') && v) return toDate(v) || v;
-        return v;
-      }));
+      aoa.push(arr.map(function (v) { return v == null ? '' : v; }));
     });
     var ws = XLSX.utils.aoa_to_sheet(aoa);
     var wb = XLSX.utils.book_new();

@@ -17,6 +17,7 @@ const parts = [
   js('src/att-core.js'),
   js('src/idle-core.js'),
   js('src/ren-core.js'),
+  js('src/dpicker.js'),
   'window.SALARY_OPTIONS=' + JSON.stringify(opts) + ';',
   js('src/app.js'),
   js('src/att-app.js'),

@@ -396,6 +396,16 @@
   .dp.skin-c .dp-nav,.dp.skin-c .dp-grid button,.dp.skin-c .dp-grid button:hover{border-radius:0}
   .dp.skin-c .dp-grid button.se{border-radius:0}
   .dp.skin-c .dp-preset{border-radius:0}
+  .dp-dates .ph{color:var(--ink-3)}
+  .dp-single .dp-field{min-width:210px}
+  /* 嵌入薪资参数区 / 超7天设置区的自适应宽度 */
+  .import-params .dp-param{display:flex;flex-direction:column;gap:5px;min-width:0}
+  .import-params .dp-param>span{font-size:11px;color:var(--ink-3)}
+  .import-params .dp{display:block}
+  .import-params .dp-field{width:100%;min-width:0;height:36px}
+  .idle-f .dp{display:block}
+  .idle-f .dp-field{width:100%;min-width:0;height:38px}
+  .idle-f-period{grid-column:span 2}
   .att-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 10px}
   .att-tab{border:1px solid #cfe3d6;background:#fff;color:#217346;border-radius:14px;padding:3px 14px;font-size:12.5px;cursor:pointer;font-family:inherit}
   .att-tab.on{background:#217346;border-color:#217346;color:#fff}
@@ -731,8 +741,7 @@
           <button class="btn btn-hd" id="btnIdleRun">开始核对</button>
         </div>
         <div class="idle-set">
-          <div class="idle-f"><span title="核对周期第一天，含当天">周期起始（含）</span><input type="date" id="idlePStart"></div>
-          <div class="idle-f"><span>周期结束（含）<button type="button" class="linkbtn" id="btnIdleDataEnd" title="按考勤数据反推周期：起始=月初，结束=计薪天数最大值对应日期">按数据填</button></span><input type="date" id="idlePEnd"></div>
+          <div class="idle-f idle-f-period"><span title="核对周期第一日到最后一日，含起止两天">核算周期（含起止）<button type="button" class="linkbtn" id="btnIdleDataEnd" title="按考勤数据反推周期：起始=月初，结束=计薪天数最大值对应日期">按数据填</button></span><div id="idlePeriodPicker"></div><input type="hidden" id="idlePStart"><input type="hidden" id="idlePEnd"></div>
           <input type="hidden" id="idleMode" value="gap">
           <div class="idle-f"><span>上榜口径</span>
             <div class="idle-frow">

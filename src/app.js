@@ -288,6 +288,22 @@
     guess: ['推测', 'warn'], none: ['未匹配', 'bad'], manual: ['手选', 'ok'], skip: ['不报送', 'gray']
   };
 
+  /* 业务日期：方案 A 自绘日历（共用 DPicker 组件），隐藏域 id 保持不变供导出读取 */
+  function dpCreateDate(hostSel, inputSel, onPick) {
+    var host = $(hostSel);
+    if (!host || !window.DPicker) return null;
+    var inp = $(inputSel);
+    return window.DPicker.create(host, {
+      mode: 'single',
+      value: inp ? inp.value : '',
+      placeholder: '选择日期',
+      onChange: function (v) {
+        if (inp) inp.value = v;
+        onPick(v);
+      }
+    });
+  }
+
   function renderImportPanel() {
     var box = $('#panel-import .panel-inner');
     if (!box) return;
@@ -333,12 +349,16 @@
     box.innerHTML = '' +
       '<div class="import-params">' +
       '  <label><span>绑定核算任务</span><input id="impTask" placeholder="可填任务编码或名称，可留空" value="' + esc(ic.task || '') + '"></label>' +
-      '  <label><span>业务日期（yyyy-MM-dd）</span><input id="impDate" type="date" value="' + esc(ic.date || '') + '"></label>' +
+      '  <div class="dp-param"><span>业务日期</span><div id="impDatePicker"></div><input id="impDate" type="hidden" value="' + esc(ic.date || '') + '"></div>' +
       '  <button class="btn-ghost" id="btnAutoMap">重新自动匹配</button>' +
       '</div>' +
       '<div class="map-wrap"><table class="map-table wide"><thead><tr><th>算薪表项目</th><th>映射到标准薪酬项目</th><th>匹配</th><th>说明</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       (unresolved ? '<div class="hint"><b class="warn-text">还有 ' + unresolved + ' 项未匹配，需选择后才能生成</b></div>' : '');
     if (changed) saveConfig();
+    dpCreateDate('#impDatePicker', '#impDate', function (v) {
+      state.cfg.importCfg.date = v;
+      saveConfig();
+    });
   }
 
   function autoMapAll(force) {
@@ -412,12 +432,16 @@
 
     box.innerHTML = '' +
       '<div class="import-params">' +
-      '  <label><span>业务日期（yyyy-MM-dd）</span><input id="wideDate" type="date" value="' + esc(wc.date || '') + '"></label>' +
+      '  <div class="dp-param"><span>业务日期</span><div id="wideDatePicker"></div><input id="wideDate" type="hidden" value="' + esc(wc.date || '') + '"></div>' +
       '  <button class="btn-ghost" id="btnWideAutoMap">重新自动匹配</button>' +
       '</div>' +
       '<div class="map-wrap"><table class="map-table wide"><thead><tr><th>宽表列</th><th>取自算薪表</th><th>说明</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
       (unresolved ? '<div class="hint"><b class="warn-text">还有 ' + unresolved + ' 列未选择取数来源，生成时会弹出确认，未选择的列导出留空</b></div>' : '');
     if (changed) saveConfig();
+    dpCreateDate('#wideDatePicker', '#wideDate', function (v) {
+      state.cfg.wideCfg.date = v;
+      saveConfig();
+    });
   }
 
   function autoMapWide(force) {

@@ -94,6 +94,7 @@
           catch (e) { toast('花名册解析失败：' + f.name, 'warn'); done(); return; }
           state.roster = { id: ++FILE_ID, name: f.name, buffer: buf, wb: wb, rows: [], headers: [] };
           state.rosterDismissed = false;
+          state.rosterGuessed = false;   // 换了新花名册必须重新自动识别字段映射
           refreshRoster();
         } else if (zone === 'summary') {
           var sp;
@@ -149,11 +150,16 @@
     var endRowM = range.match(/(\d+):[A-Z]+(\d+)$/);
     var endRow = endRowM ? Number(endRowM[2]) : 1;
     var out = [];
+    // 0 基列号 → A1 列字母（支持 AA/AB…，不能 String.fromCharCode(64+c)）
+    function colAddr(c0, row1) {
+      var x = c0 + 1, s = '';
+      while (x > 0) { var m = (x - 1) % 26; s = String.fromCharCode(65 + m) + s; x = Math.floor((x - 1) / 26); }
+      return s + row1;
+    }
     for (var r = 1; r <= Math.min(6, endRow); r++) {
       var vals = [];
-      for (var c = 1; c <= n; c++) {
-        var addr = String.fromCharCode(64 + Math.min(c, 26)) + r;
-        var cell = ws[addr];
+      for (var c = 0; c < n; c++) {
+        var cell = ws[colAddr(c, r)];
         vals.push(cell ? String(cell.v != null ? cell.v : cell.w || '').trim() : '');
       }
       var hits = 0;
@@ -171,7 +177,12 @@
     state.roster.headers = hs;
     if (!state.rosterGuessed) {
       var guess = A.guessRosterMap(hs);
-      Object.keys(guess).forEach(function (k) { state.cfg.rosterMap[k] = guess[k]; });
+      // 自动识别优先；识别不到时，仅保留当前表里确实存在的列，避免旧花名册的列名残留导致日期等字段全部读空
+      A.ROSTER_FIELDS.forEach(function (f) {
+        var cur = state.cfg.rosterMap[f.key] || '';
+        if (cur && hs.indexOf(cur) < 0) cur = '';
+        state.cfg.rosterMap[f.key] = guess[f.key] || cur;
+      });
       state.rosterGuessed = true;
       saveCfg();
     }
@@ -396,190 +407,29 @@
     if (!cfg.periodEnd) cfg.periodEnd = y + '-' + padDate(m) + '-' + padDate(d.getDate());
   }
 
-  /* 自定义日期区间选择器：点击整框弹出日历，先点开始日、再点结束日 */
-  var dp = { y: 0, m: 0, picking: null, open: false, docBound: false };
-
-  function fmtYmd(y, m, d) { return y + '-' + padDate(m) + '-' + padDate(d); }
-  function parseYmd(s) {
-    var m = String(s || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
-    return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
-  }
-
-  var DP_CAL_ICON = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"></rect><path d="M8 3v4M16 3v4M3.5 10h17"></path></svg>';
-  var DP_CARET = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  var DP_PREV = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M8.5 3L4.5 7l4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  var DP_NEXT = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M5.5 3l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-
-  function dpRange() {
-    var s = state.cfg.periodStart, e = state.cfg.periodEnd;
-    if (!s || !e || e < s) { var t = s; s = e; e = t; }
-    return { s: s, e: e };
-  }
-
-  /* 日历主体：周一开头，区间高亮，今天描边 */
-  function dpCalHtml() {
-    var y = dp.y, m = dp.m;
-    var rg = dpRange();
-    var curS = dp.picking || rg.s;
-    var curE = dp.picking || rg.e;
-    var today = parseYmd(fmtYmd(new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate()));
-    var first = new Date(y, m - 1, 1);
-    var offset = (first.getDay() + 6) % 7;            // 周一起始
-    var days = new Date(y, m, 0).getDate();
-
-    var h = '<div class="dp-head">' +
-      '<button type="button" class="dp-nav" data-nav="-1" title="上个月">' + DP_PREV + '</button>' +
-      '<div class="dp-title">' + y + '年' + m + '月</div>' +
-      '<button type="button" class="dp-nav" data-nav="1" title="下个月">' + DP_NEXT + '</button>' +
-      '</div>' +
-      '<div class="dp-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>' +
-      '<div class="dp-grid">';
-    var i;
-    for (i = 0; i < offset; i++) h += '<span class="dp-empty"></span>';
-    for (i = 1; i <= days; i++) {
-      var ds = fmtYmd(y, m, i);
-      var cls = 'dp-day';
-      if (ds === curS || ds === curE) cls += ' se';
-      else if (ds > curS && ds < curE) cls += ' in';
-      if (today && ds === fmtYmd(today.y, today.m, today.d)) cls += ' today';
-      h += '<button type="button" class="' + cls + '" data-day="' + ds + '">' + i + '</button>';
-    }
-    h += '</div>' +
-      '<div class="dp-foot">' +
-      '<button type="button" class="dp-preset" data-preset="this">本月</button>' +
-      '<button type="button" class="dp-preset" data-preset="last">上月</button>' +
-      '</div>';
-    return h;
-  }
-
-  function dpPaintField(root) {
-    var rg = dpRange();
-    var a = root.querySelector('#dpStartTxt'), b = root.querySelector('#dpEndTxt');
-    if (a) a.textContent = rg.s || '开始日期';
-    if (b) b.textContent = rg.e || '结束日期';
-  }
-
-  function dpApply(s, e) {
-    if (e < s) { var t = s; s = e; e = t; }
-    var cfg = state.cfg;
-    if (cfg.periodStart === s && cfg.periodEnd === e) { dpClose(); return; }
-    cfg.periodStart = s;
-    cfg.periodEnd = e;
-    saveCfg();
-    dpPickingReset();
-    var root = $('#periodPanel .dp');
-    if (root) dpPaintField(root);
-    dpClose();
-    if (state.summary.length && state.sumRes) {
-      state.sumRes = computeSummaryResult();
-      state.subPages = [0, 0, 0, 0];
-      renderResults();
-    }
-  }
-
-  function dpPickingReset() {
-    dp.picking = null;
-  }
-
-  function dpOpenPop() {
-    var root = $('#periodPanel .dp');
-    if (!root) return;
-    var p = parseYmd(state.cfg.periodStart) || parseYmd(fmtYmd(new Date().getFullYear(), new Date().getMonth() + 1, 1));
-    dp.y = p.y; dp.m = p.m;
-    dp.picking = null;
-    dp.open = true;
-    root.classList.add('open');
-    var pop = root.querySelector('.dp-pop');
-    if (pop) pop.innerHTML = dpCalHtml();
-    if (!dp.docBound) {
-      dp.docBound = true;
-      document.addEventListener('mousedown', dpDocDown, true);
-      document.addEventListener('keydown', dpDocKey, true);
-    }
-  }
-
-  function dpClose() {
-    var root = $('#periodPanel .dp');
-    if (root) {
-      root.classList.remove('open');
-      dpPaintField(root);   // 只选了开始日就关掉：字段恢复成已生效的区间
-    }
-    dp.open = false;
-    dp.picking = null;
-  }
-
-  function dpDocDown(e) {
-    var root = $('#periodPanel .dp');
-    if (!root || !dp.open) return;
-    if (!root.contains(e.target)) dpClose();
-  }
-  function dpDocKey(e) {
-    if (e.key === 'Escape' && dp.open) dpClose();
-  }
+  /* 核算时间：方案 A 自绘日历（共用 DPicker 组件），改动后即时重算统计结果 */
+  var periodPicker = null;
 
   function renderPeriodPanel() {
     var box = $('#periodPanel');
     if (!box) return;
     ensurePeriod();
-    dp.open = false; dp.picking = null;
-    var rg = dpRange();
-    box.innerHTML = '<div class="sec-h">核算时间</div>' +
-      '<div class="dp" id="periodPicker">' +
-      '<div class="dp-field" id="periodField" role="button" tabindex="0">' +
-      '<span class="dp-cal">' + DP_CAL_ICON + '</span>' +
-      '<span class="dp-dates"><span id="dpStartTxt">' + esc(rg.s) + '</span>' +
-      '<span class="dp-dash">→</span><span id="dpEndTxt">' + esc(rg.e) + '</span></span>' +
-      '<span class="dp-caret">' + DP_CARET + '</span>' +
-      '</div>' +
-      '<div class="dp-pop" id="periodPop"></div>' +
-      '</div>';
-
-    var root = $('#periodPicker', box);
-    var field = $('#periodField', box);
-    var pop = $('#periodPop', box);
-
-    field.addEventListener('click', function () {
-      if (dp.open) dpClose(); else dpOpenPop();
-    });
-    field.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); field.click(); }
-    });
-
-    pop.addEventListener('click', function (e) {
-      var t = e.target.closest ? e.target.closest('button') : null;
-      if (!t) return;
-      if (t.dataset.nav) {
-        var ny = dp.y, nm = dp.m + Number(t.dataset.nav);
-        if (nm < 1) { nm = 12; ny--; } else if (nm > 12) { nm = 1; ny++; }
-        dp.y = ny; dp.m = nm;
-        pop.innerHTML = dpCalHtml();
-        return;
-      }
-      if (t.dataset.preset) {
-        var now = new Date();
-        if (t.dataset.preset === 'this') {
-          dpApply(fmtYmd(now.getFullYear(), now.getMonth() + 1, 1),
-            fmtYmd(now.getFullYear(), now.getMonth() + 1, now.getDate()));
-        } else {
-          var ly = now.getFullYear(), lm = now.getMonth();   // 上月（getMonth 为 0 基）
-          if (lm < 1) { lm = 12; ly--; }
-          dpApply(fmtYmd(ly, lm, 1), fmtYmd(ly, lm, new Date(ly, lm, 0).getDate()));
-        }
-        return;
-      }
-      if (t.dataset.day) {
-        var d = t.dataset.day;
-        if (!dp.picking) {
-          dp.picking = d;
-          pop.innerHTML = dpCalHtml();
-          // 只选了开始日：字段上即时预览
-          var a = root.querySelector('#dpStartTxt'), b = root.querySelector('#dpEndTxt');
-          if (a) a.textContent = d;
-          if (b) b.textContent = d;
-        } else {
-          var s = dp.picking, en = d;
-          if (en < s) { var tmp = s; s = en; en = tmp; }
-          dpApply(s, en);
+    box.innerHTML = '<div class="sec-h">核算时间</div><div id="periodPickerHost"></div>';
+    periodPicker = window.DPicker.create($('#periodPickerHost', box), {
+      mode: 'range',
+      start: state.cfg.periodStart,
+      end: state.cfg.periodEnd,
+      ids: { root: 'periodPicker', field: 'periodField', pop: 'periodPop', start: 'dpStartTxt', end: 'dpEndTxt' },
+      onChange: function (s, e) {
+        var cfg = state.cfg;
+        if (cfg.periodStart === s && cfg.periodEnd === e) return;
+        cfg.periodStart = s;
+        cfg.periodEnd = e;
+        saveCfg();
+        if (state.summary.length && state.sumRes) {
+          state.sumRes = computeSummaryResult();
+          state.subPages = [0, 0, 0, 0];
+          renderResults();
         }
       }
     });
