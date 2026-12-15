@@ -28,6 +28,9 @@ const rr = [rh];
 for (let i = 1; i <= 60; i++) {
   rr.push(['WY' + String(1000 + i), '测试' + i + '号', '宁波湖翠蝶城', '宁波湖翠花园项目', '2024-01-01', '']);
 }
+// 两个其他蝶城的人：收紧口径后不应计入统计结果的在职未出勤
+rr.push(['WY2001', '外城甲', '上海其他蝶城', '上海其他项目', '2024-01-01', '']);
+rr.push(['WY2002', '外城乙', '上海其他蝶城', '上海其他项目', '2024-01-01', '']);
 const wb2 = XLSX.utils.book_new();
 XLSX.utils.book_append_sheet(wb2, XLSX.utils.aoa_to_sheet(rr), '花名册');
 save(wb2, 'D:/ljx121/GitHub上传-正确版/test/统计-花名册样例.xlsx');

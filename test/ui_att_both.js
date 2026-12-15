@@ -45,9 +45,13 @@ function dropInto(zone, p) {
   assert(cards.length === 4, '结果区 4 张 module-card，实际 ' + cards.length);
   const cardTitles = cards.map(c => c.querySelector('.mc-title').textContent);
   assert(cardTitles.join('|') === '外包考勤结果|机师岗RM考勤结果|考勤统计结果|数据汇总', '卡片顺序：' + cardTitles.join(' → '));
+  assert(!cards[2].querySelector('.mc-sub') && !/合并 \d+ 人 · 花名册/.test(cards[2].textContent), '统计卡不再显示花名册小字');
+  assert(/\.module-cards\.four\{grid-template-columns:minmax\(0,0\.85fr\)/.test(html), '四卡宽度按内容分配（右侧两卡更宽）');
   const tabs = Array.from(box.querySelectorAll('[data-subtab]')).map(t => t.dataset.subtab);
-  assert(tabs.join(',') === '0,1,2', '三个标签页：在职无出勤 / 项目不一致 / 工时差异明细');
-  assert(!!box.querySelector('#subWrap2 .sum-pager') && !!box.querySelector('#sumNoAttCard'), '工时差异分页 + 在职未出勤卡都在');
+  assert(tabs.join(',') === '0,1,2,3', '四个标签页含统计结果在职未出勤明细');
+  assert(!!box.querySelector('#subWrap2 .sum-pager') && !!box.querySelector('#subWrap3') && !box.querySelector('#sumNoAttCard'), '两块都在标签页里，独立卡已移除');
+  assert(/0 人/.test(box.querySelector('[data-subtab="3"]').textContent), '不同蝶城的花名册不计入统计未出勤（实际 ' + box.querySelector('[data-subtab="3"]').textContent + '）');
+  assert(!!doc.querySelector('#periodField') && !!doc.querySelector('#periodPop'), '自定义核算时间控件存在');
   // 标签切换 + 分页
   box.querySelector('[data-subtab="2"]').click();
   const pg = box.querySelector('#subWrap2 .pg-btn[data-sub-page="1"]');

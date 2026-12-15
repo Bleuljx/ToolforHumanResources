@@ -27,8 +27,7 @@
     sumExcl: '',        // 剔除输入框（工号/姓名，逗号分隔）
     sumExclPosts: {},   // 勾选要剔除的岗位
     sumBlob: null,      // 统计结果 Excel
-    sumNoAttPage: 0,    // 在职未出勤分页
-    subPages: [0, 0, 0] // 结果区三个标签页的分页：在职无出勤 / 项目不一致 / 工时差异明细
+    subPages: [0, 0, 0, 0] // 结果区四个标签页的分页
   };
 
   /* ---------------- 小工具 ---------------- */
@@ -213,6 +212,7 @@
     renderZones();
     renderRosterPanel();
     renderMachinePanel();
+    renderPeriodPanel();
     renderPeriod();
   }
 
@@ -387,6 +387,204 @@
     bindExtra('#machineExtraNames', 'machineExtraNames');
   }
 
+  /* 核算时间：圆角日期区间，默认本月 1 号 ~ 今天；改动后即时重算统计结果 */
+  function padDate(n) { return n < 10 ? '0' + n : '' + n; }
+  function ensurePeriod() {
+    var cfg = state.cfg || (state.cfg = {});
+    var d = new Date(), y = d.getFullYear(), m = d.getMonth() + 1;
+    if (!cfg.periodStart) cfg.periodStart = y + '-' + padDate(m) + '-01';
+    if (!cfg.periodEnd) cfg.periodEnd = y + '-' + padDate(m) + '-' + padDate(d.getDate());
+  }
+
+  /* 自定义日期区间选择器：点击整框弹出日历，先点开始日、再点结束日 */
+  var dp = { y: 0, m: 0, picking: null, open: false, docBound: false };
+
+  function fmtYmd(y, m, d) { return y + '-' + padDate(m) + '-' + padDate(d); }
+  function parseYmd(s) {
+    var m = String(s || '').match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    return m ? { y: +m[1], m: +m[2], d: +m[3] } : null;
+  }
+
+  var DP_CAL_ICON = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="3"></rect><path d="M8 3v4M16 3v4M3.5 10h17"></path></svg>';
+  var DP_CARET = '<svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M2.5 4.5L6 8l3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var DP_PREV = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M8.5 3L4.5 7l4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var DP_NEXT = '<svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M5.5 3l4 4-4 4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+  function dpRange() {
+    var s = state.cfg.periodStart, e = state.cfg.periodEnd;
+    if (!s || !e || e < s) { var t = s; s = e; e = t; }
+    return { s: s, e: e };
+  }
+
+  /* 日历主体：周一开头，区间高亮，今天描边 */
+  function dpCalHtml() {
+    var y = dp.y, m = dp.m;
+    var rg = dpRange();
+    var curS = dp.picking || rg.s;
+    var curE = dp.picking || rg.e;
+    var today = parseYmd(fmtYmd(new Date().getFullYear(), new Date().getMonth() + 1, new Date().getDate()));
+    var first = new Date(y, m - 1, 1);
+    var offset = (first.getDay() + 6) % 7;            // 周一起始
+    var days = new Date(y, m, 0).getDate();
+
+    var h = '<div class="dp-head">' +
+      '<button type="button" class="dp-nav" data-nav="-1" title="上个月">' + DP_PREV + '</button>' +
+      '<div class="dp-title">' + y + '年' + m + '月</div>' +
+      '<button type="button" class="dp-nav" data-nav="1" title="下个月">' + DP_NEXT + '</button>' +
+      '</div>' +
+      '<div class="dp-week"><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span><span>日</span></div>' +
+      '<div class="dp-grid">';
+    var i;
+    for (i = 0; i < offset; i++) h += '<span class="dp-empty"></span>';
+    for (i = 1; i <= days; i++) {
+      var ds = fmtYmd(y, m, i);
+      var cls = 'dp-day';
+      if (ds === curS || ds === curE) cls += ' se';
+      else if (ds > curS && ds < curE) cls += ' in';
+      if (today && ds === fmtYmd(today.y, today.m, today.d)) cls += ' today';
+      h += '<button type="button" class="' + cls + '" data-day="' + ds + '">' + i + '</button>';
+    }
+    h += '</div>' +
+      '<div class="dp-foot">' +
+      '<button type="button" class="dp-preset" data-preset="this">本月</button>' +
+      '<button type="button" class="dp-preset" data-preset="last">上月</button>' +
+      '</div>';
+    return h;
+  }
+
+  function dpPaintField(root) {
+    var rg = dpRange();
+    var a = root.querySelector('#dpStartTxt'), b = root.querySelector('#dpEndTxt');
+    if (a) a.textContent = rg.s || '开始日期';
+    if (b) b.textContent = rg.e || '结束日期';
+  }
+
+  function dpApply(s, e) {
+    if (e < s) { var t = s; s = e; e = t; }
+    var cfg = state.cfg;
+    if (cfg.periodStart === s && cfg.periodEnd === e) { dpClose(); return; }
+    cfg.periodStart = s;
+    cfg.periodEnd = e;
+    saveCfg();
+    dpPickingReset();
+    var root = $('#periodPanel .dp');
+    if (root) dpPaintField(root);
+    dpClose();
+    if (state.summary.length && state.sumRes) {
+      state.sumRes = computeSummaryResult();
+      state.subPages = [0, 0, 0, 0];
+      renderResults();
+    }
+  }
+
+  function dpPickingReset() {
+    dp.picking = null;
+  }
+
+  function dpOpenPop() {
+    var root = $('#periodPanel .dp');
+    if (!root) return;
+    var p = parseYmd(state.cfg.periodStart) || parseYmd(fmtYmd(new Date().getFullYear(), new Date().getMonth() + 1, 1));
+    dp.y = p.y; dp.m = p.m;
+    dp.picking = null;
+    dp.open = true;
+    root.classList.add('open');
+    var pop = root.querySelector('.dp-pop');
+    if (pop) pop.innerHTML = dpCalHtml();
+    if (!dp.docBound) {
+      dp.docBound = true;
+      document.addEventListener('mousedown', dpDocDown, true);
+      document.addEventListener('keydown', dpDocKey, true);
+    }
+  }
+
+  function dpClose() {
+    var root = $('#periodPanel .dp');
+    if (root) {
+      root.classList.remove('open');
+      dpPaintField(root);   // 只选了开始日就关掉：字段恢复成已生效的区间
+    }
+    dp.open = false;
+    dp.picking = null;
+  }
+
+  function dpDocDown(e) {
+    var root = $('#periodPanel .dp');
+    if (!root || !dp.open) return;
+    if (!root.contains(e.target)) dpClose();
+  }
+  function dpDocKey(e) {
+    if (e.key === 'Escape' && dp.open) dpClose();
+  }
+
+  function renderPeriodPanel() {
+    var box = $('#periodPanel');
+    if (!box) return;
+    ensurePeriod();
+    dp.open = false; dp.picking = null;
+    var rg = dpRange();
+    box.innerHTML = '<div class="sec-h">核算时间</div>' +
+      '<div class="dp" id="periodPicker">' +
+      '<div class="dp-field" id="periodField" role="button" tabindex="0">' +
+      '<span class="dp-cal">' + DP_CAL_ICON + '</span>' +
+      '<span class="dp-dates"><span id="dpStartTxt">' + esc(rg.s) + '</span>' +
+      '<span class="dp-dash">→</span><span id="dpEndTxt">' + esc(rg.e) + '</span></span>' +
+      '<span class="dp-caret">' + DP_CARET + '</span>' +
+      '</div>' +
+      '<div class="dp-pop" id="periodPop"></div>' +
+      '</div>';
+
+    var root = $('#periodPicker', box);
+    var field = $('#periodField', box);
+    var pop = $('#periodPop', box);
+
+    field.addEventListener('click', function () {
+      if (dp.open) dpClose(); else dpOpenPop();
+    });
+    field.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); field.click(); }
+    });
+
+    pop.addEventListener('click', function (e) {
+      var t = e.target.closest ? e.target.closest('button') : null;
+      if (!t) return;
+      if (t.dataset.nav) {
+        var ny = dp.y, nm = dp.m + Number(t.dataset.nav);
+        if (nm < 1) { nm = 12; ny--; } else if (nm > 12) { nm = 1; ny++; }
+        dp.y = ny; dp.m = nm;
+        pop.innerHTML = dpCalHtml();
+        return;
+      }
+      if (t.dataset.preset) {
+        var now = new Date();
+        if (t.dataset.preset === 'this') {
+          dpApply(fmtYmd(now.getFullYear(), now.getMonth() + 1, 1),
+            fmtYmd(now.getFullYear(), now.getMonth() + 1, now.getDate()));
+        } else {
+          var ly = now.getFullYear(), lm = now.getMonth();   // 上月（getMonth 为 0 基）
+          if (lm < 1) { lm = 12; ly--; }
+          dpApply(fmtYmd(ly, lm, 1), fmtYmd(ly, lm, new Date(ly, lm, 0).getDate()));
+        }
+        return;
+      }
+      if (t.dataset.day) {
+        var d = t.dataset.day;
+        if (!dp.picking) {
+          dp.picking = d;
+          pop.innerHTML = dpCalHtml();
+          // 只选了开始日：字段上即时预览
+          var a = root.querySelector('#dpStartTxt'), b = root.querySelector('#dpEndTxt');
+          if (a) a.textContent = d;
+          if (b) b.textContent = d;
+        } else {
+          var s = dp.picking, en = d;
+          if (en < s) { var tmp = s; s = en; en = tmp; }
+          dpApply(s, en);
+        }
+      }
+    });
+  }
+
   function renderPeriod() {
     var box = $('#attPeriod');
     if (!box) return;
@@ -423,15 +621,6 @@
     if (typeof d === 'string') return d.slice(0, 10);
     try { return d.getFullYear() + '-' + (d.getMonth() < 9 ? '0' : '') + (d.getMonth() + 1) + '-' + (d.getDate() < 10 ? '0' : '') + d.getDate(); }
     catch (e) { return ''; }
-  }
-  function monthRange(label) {
-    var m = String(label || '').match(/(\d{4})\D?(\d{1,2})/);
-    if (!m) return null;
-    var y = +m[1], mo = +m[2] - 1;
-    return {
-      start: new Date(y, mo, 1), end: new Date(y, mo + 1, 0),
-      label: m[1] + '-' + (+m[2] < 10 ? '0' + (+m[2]) : m[2])
-    };
   }
 
   /* 按列名找下标：先精确、再包含 */
@@ -598,16 +787,20 @@
       }
     });
 
-    /* 在职未出勤：花名册本期在职，但统计结果里没有这个工号 */
-    var counts = {}, monthLabel = '';
+    /* 在职未出勤：与数据汇总同口径 —— 同蝶城 + 核算时间在职，且统计结果里没有这个工号 */
+    ensurePeriod();
+    var pStart = state.cfg.periodStart || '', pEnd = state.cfg.periodEnd || '';
+    var monthLabel = pStart.slice(0, 7);
+    var citySet = {}, cityKeys = [];
     mergedRows.forEach(function (row) {
-      var m = String(pick(row, K.month) || '');
-      if (m) counts[m] = (counts[m] || 0) + 1;
+      var c = String(pick(row, K.city) || '').trim();
+      if (c && !citySet[c]) { citySet[c] = 1; cityKeys.push(c); }
     });
-    Object.keys(counts).forEach(function (m) { if (!monthLabel || counts[m] > counts[monthLabel]) monthLabel = m; });
-    var mr = monthRange(monthLabel);
-    var pStart = mr ? sday(mr.start) : '', pEnd = mr ? sday(mr.end) : '';
-    if (mr) monthLabel = mr.label;
+    function cityHit(a, b) {
+      var x = String(a || '').replace(/\s/g, '').toLowerCase();
+      var y = String(b || '').replace(/\s/g, '').toLowerCase();
+      return !!x && !!y && (x.indexOf(y) >= 0 || y.indexOf(x) >= 0);
+    }
 
     var noRec = [];
     if (state.roster && state.roster.rows && state.roster.rows.length) {
@@ -617,9 +810,16 @@
       state.roster.rows.forEach(function (e) {
         var code = String(e.code || '').trim().toUpperCase();
         if (!code || ids[code]) return;
+        if (cityKeys.length) {
+          var hit = false;
+          for (var ci = 0; ci < cityKeys.length; ci++) {
+            if (cityHit(e.city, cityKeys[ci])) { hit = true; break; }
+          }
+          if (!hit) return;                                   // 只比统计结果里出现的蝶城
+        }
         var join = sday(e.hire), leave = sday(e.leave);
-        if (pStart && join && join > pEnd) return;
-        if (pStart && leave && leave < pStart) return;
+        if (pEnd && join && join > pEnd) return;              // 核算期结束后入职
+        if (pStart && leave && leave < pStart) return;        // 核算期开始前离职
         noRec.push({ id: code, name: e.name || '', city: e.city || '', project: e.project || '',
           pos: posMap[code] || '', join: join, leave: leave, month: monthLabel });
       });
@@ -729,14 +929,40 @@
       { label: '打卡项目与系统不一致', unit: '条', headers: ['员工编码', '蝶城', '打卡项目', '员工姓名', '系统项目', '岗位', '不一致时间段', '不一致天数'],
         rows: projAll || [], empty: '无打卡项目与系统不一致人员' },
       { label: '工时差异明细', unit: '条', headers: ['工号', '姓名', '蝶城', '项目', '月份', '异常类型', '说明'],
-        rows: faults, wrapLast: true, empty: '没有工时异常' }
+        rows: faults, wrapLast: true, empty: '没有工时异常' },
+      { label: '统计结果在职未出勤明细', unit: '人',
+        headers: ['工号', '姓名', '职位名称', '蝶城', '项目', '月份', '入职日期', '离职日期'],
+        rows: sumNoRecRows(), empty: '没有在职未出勤人员' }
     ];
+  }
+
+  function sumNoRecRows() {
+    return sumNoRecFiltered().map(function (x) {
+      return [x.id, x.name, x.pos, x.city, x.project, x.month, x.join, x.leave];
+    });
+  }
+
+  /* 第 4 个标签页的剔除工具：只影响导出的 Excel */
+  function sumNoAttToolsHtml() {
+    var r = state.sumRes;
+    if (!r) return '';
+    var posts = {};
+    r.noRec.forEach(function (x) { if (x.pos) posts[x.pos] = (posts[x.pos] || 0) + 1; });
+    var postList = Object.keys(posts).sort(function (a, b) { return posts[b] - posts[a]; });
+    return '<div class="sum-tools">' +
+      '<span class="sum-tools-h">剔除</span>' +
+      '<input type="text" id="sumExclInput" class="sum-excl" placeholder="工号或姓名，多个用逗号分隔" value="' + esc(state.sumExcl) + '">' +
+      (postList.length ? '<span class="sum-tools-h">岗位</span>' +
+        postList.map(function (p) {
+          return '<button type="button" class="sum-chip' + (state.sumExclPosts[p] ? ' on' : '') + '" data-post="' + esc(p) + '">' + esc(p) + '</button>';
+        }).join('') : '') +
+      '</div>';
   }
 
   function subTabsHtml(showAttTabs) {
     var tabs = [];
     if (showAttTabs) tabs = tabs.concat([0, 1]);
-    if (state.sumRes) tabs.push(2);
+    if (state.sumRes) tabs.push(2, 3);
     var h = '<div class="sub-head"><div class="subtabs">';
     tabs.forEach(function (i, k) {
       h += '<button type="button" class="subtab' + (k === 0 ? ' on' : '') + '" data-subtab="' + i + '">' +
@@ -745,8 +971,8 @@
     h += '</div>' + ((subDefs[0].rows.length || subDefs[1].rows.length)
       ? '<button class="btn btn-line" id="btnNoAtt">下载明细.xlsx</button>' : '') + '</div>';
     tabs.forEach(function (i, k) {
-      h += '<div class="subpane" data-subpane="' + i + '"' + (k ? ' style="display:none"' : '') +
-        '><div id="subWrap' + i + '"></div></div>';
+      h += '<div class="subpane" data-subpane="' + i + '"' + (k ? ' style="display:none"' : '') + '>' +
+        (i === 3 ? sumNoAttToolsHtml() : '') + '<div id="subWrap' + i + '"></div></div>';
     });
     return h;
   }
@@ -760,20 +986,16 @@
       });
     });
     subDefs.forEach(function (_, i) { paintSub(i); });
-  }
-
-  function sumNoRecTable(list, page) {
-    if (!list.length) return '<div class="att-empty">没有在职未出勤人员</div>';
-    page = sumPageClamp(list.length, page);
-    var rows = list.slice(page * SUM_PAGE_SIZE, page * SUM_PAGE_SIZE + SUM_PAGE_SIZE);
-    return '<div class="sum-tbl-wrap"><table class="att-table auto"><thead><tr>' +
-      '<th>工号</th><th>姓名</th><th>职位名称</th><th>蝶城</th><th>项目</th><th>月份</th><th>入职日期</th><th>离职日期</th>' +
-      '</tr></thead><tbody>' +
-      rows.map(function (x) {
-        return '<tr><td>' + esc(x.id || '—') + '</td><td>' + esc(x.name || '—') + '</td><td>' + esc(x.pos || '—') +
-          '</td><td>' + esc(x.city || '—') + '</td><td>' + esc(x.project || '—') + '</td><td>' + esc(x.month || '—') +
-          '</td><td>' + esc(x.join || '—') + '</td><td>' + esc(x.leave || '—') + '</td></tr>';
-      }).join('') + '</tbody></table></div>' + pagerHtml(list.length, page, 'data-sum-page');
+    var ex = $('#sumExclInput', box);
+    if (ex) ex.addEventListener('input', function () { state.sumExcl = ex.value; refreshSumNoAtt(); });
+    $$('.sum-chip', box).forEach(function (c) {
+      c.addEventListener('click', function () {
+        var p = c.dataset.post;
+        if (state.sumExclPosts[p]) delete state.sumExclPosts[p]; else state.sumExclPosts[p] = 1;
+        c.classList.toggle('on', !!state.sumExclPosts[p]);
+        refreshSumNoAtt();
+      });
+    });
   }
 
   /* 考勤统计结果卡：与外包/RM/数据汇总并排的第 4 张卡 */
@@ -783,8 +1005,6 @@
     var noAtt = sumNoRecFiltered();
     return '<div class="module-card" id="sumStatCard">' +
       '<div class="mc-head"><span class="mc-title">考勤统计结果</span>' +
-      '<span class="mc-sub">合并 ' + r.mergedRows.length + ' 人 · ' +
-      (r.rosterName ? '花名册：' + esc(r.rosterName) : '未使用花名册') + '</span>' +
       '<button class="btn" id="btnSumStatDl">下载考勤统计结果.xlsx</button></div>' +
       '<div class="mc-stats">' +
       '<div class="mc-stat"><b>' + r.mergedRows.length + '</b><span>合并人数</span></div>' +
@@ -794,65 +1014,18 @@
       '</div></div>';
   }
 
-  /* 统计结果自带的「在职未出勤」：剔除输入 + 岗位 chips + 分页表 */
-  function sumNoAttBlockHtml() {
-    var r = state.sumRes;
-    if (!r) return '';
-    var noAtt = sumNoRecFiltered();
-    var posts = {};
-    r.noRec.forEach(function (x) { if (x.pos) posts[x.pos] = (posts[x.pos] || 0) + 1; });
-    var postList = Object.keys(posts).sort(function (a, b) { return posts[b] - posts[a]; });
-    return '<div class="result-card" id="sumNoAttCard">' +
-      '<div class="rc-head"><div><span class="rc-city">在职未出勤</span>' +
-      '<span class="rc-file" id="sumNoAttNum">' + noAtt.length + ' 人</span></div></div>' +
-      '<div class="sum-tools">' +
-      '<span class="sum-tools-h">剔除</span>' +
-      '<input type="text" id="sumExclInput" class="sum-excl" placeholder="工号或姓名，多个用逗号分隔" value="' + esc(state.sumExcl) + '">' +
-      (postList.length ? '<span class="sum-tools-h">岗位</span>' +
-        postList.map(function (p) {
-          return '<button type="button" class="sum-chip' + (state.sumExclPosts[p] ? ' on' : '') + '" data-post="' + esc(p) + '">' + esc(p) + '</button>';
-        }).join('') : '') +
-      '</div>' +
-      '<div id="sumNoAttWrap">' + sumNoRecTable(noAtt, state.sumNoAttPage) + '</div></div>';
+  /* 剔除条件变化后：重绘第 4 个标签页 + 同步卡片上的数字 */
+  function refreshSumNoAtt() {
+    if (!state.sumRes || !subDefs[3]) return;
+    state.subPages[3] = 0;
+    subDefs[3].rows = sumNoRecRows();
+    paintSub(3);
+    var n = subDefs[3].rows.length;
+    var c = $('#sumNoAttCount'); if (c) c.textContent = n;
+    var t = $('[data-subtab="3"] .n'); if (t) t.textContent = n + ' 人';
   }
-
-  /* 重绘 + 绑定分页（容器每页重绘，事件随之重建） */
-  function paintSumNoAtt(resetPage) {
-    var r = state.sumRes;
-    if (!r) return;
-    var noAtt = sumNoRecFiltered();
-    var wrap = $('#sumNoAttWrap');
-    if (wrap) {
-      if (resetPage) state.sumNoAttPage = 0;
-      state.sumNoAttPage = sumPageClamp(noAtt.length, state.sumNoAttPage);
-      wrap.innerHTML = sumNoRecTable(noAtt, state.sumNoAttPage);
-      $$('[data-sum-page]', wrap).forEach(function (b) {
-        b.addEventListener('click', function () {
-          state.sumNoAttPage = Number(b.dataset.sumPage);
-          paintSumNoAtt(false);
-        });
-      });
-    }
-    var c = $('#sumNoAttCount'); if (c) c.textContent = noAtt.length;
-    var n = $('#sumNoAttNum'); if (n) n.textContent = noAtt.length + ' 人';
-  }
-
-  function refreshSumNoAtt() { paintSumNoAtt(true); }
 
   function bindSumBlock(box) {
-    paintSumNoAtt(false);
-    var ex = $('#sumExclInput', box);
-    if (ex) {
-      ex.addEventListener('input', function () { state.sumExcl = ex.value; refreshSumNoAtt(); });
-    }
-    $$('.sum-chip', box).forEach(function (c) {
-      c.addEventListener('click', function () {
-        var p = c.dataset.post;
-        if (state.sumExclPosts[p]) delete state.sumExclPosts[p]; else state.sumExclPosts[p] = 1;
-        c.classList.toggle('on', !!state.sumExclPosts[p]);
-        refreshSumNoAtt();
-      });
-    });
     var dl = $('#btnSumStatDl', box);
     if (dl) dl.addEventListener('click', function () {
       if (!state.sumRes) { toast('请先点「开始生成」', 'warn'); return; }
@@ -1022,8 +1195,7 @@
     var r = computeSummaryResult();
     if (!r) { toast('考勤统计结果里没有识别到有效记录', 'warn'); return Promise.resolve(null); }
     state.sumRes = r;
-    state.subPages = [0, 0, 0];
-    state.sumNoAttPage = 0;
+    state.subPages = [0, 0, 0, 0];
     var noAtt = sumNoRecFiltered();
     btn.textContent = '生成中 统计结果';
     return yieldUI().then(function () {
@@ -1060,7 +1232,7 @@
     if (!outFiles.length && !rmFiles.length && !sumFiles.length) {
       buildSubDefs([], []);
       box.innerHTML = '<div class="module-cards sum-card-row">' + sumCardHtml() + '</div>' +
-        subTabsHtml(false) + sumNoAttBlockHtml();
+        subTabsHtml(false);
       bindSumBlock(box);
       bindSubArea(box);
       return;
@@ -1179,9 +1351,6 @@
       }
       h += '</div>';
     }
-
-    /* 统计结果自带的在职未出勤：放在最后 */
-    h += sumNoAttBlockHtml();
 
     box.innerHTML = h;
     bindSumBlock(box);
