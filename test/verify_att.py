@@ -20,8 +20,8 @@ check(wb.sheetnames == ["SHR员工考勤", "考勤差异明细", "迟到早退�
                         "计薪工时", "理论工时", "打卡工时", "工时比对", "打卡项目与系统不一致"],
       "外包文件 9 张工作表齐全（无 RM）：" + ",".join(wb.sheetnames))
 wbrm = openpyxl.load_workbook(RMF)
-check(wbrm.sheetnames == ["RM员工考勤", "迟到早退明细", "迟到早退统计", "计薪工时", "理论工时", "打卡工时", "工时比对"],
-      "机师岗文件 7 张工作表（主表+迟到早退明细/统计+4张工时矩阵）：" + ",".join(wbrm.sheetnames))
+check(wbrm.sheetnames == ["RM员工考勤", "考勤差异明细", "迟到早退明细", "迟到早退统计", "计薪工时", "理论工时", "打卡工时", "工时比对"],
+      "机师岗文件 8 张工作表（主表+考勤差异明细+迟到早退明细/统计+4张工时矩阵）：" + ",".join(wbrm.sheetnames))
 wrm = wbrm["迟到早退统计"]
 rm_stat_names = [wrm.cell(row=r, column=1).value for r in range(2, wrm.max_row + 1)]
 check("孙八" in rm_stat_names and "周九" not in rm_stat_names, "机师岗统计含孙八（迟到）不含周九（正常）")

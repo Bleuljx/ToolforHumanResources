@@ -188,6 +188,8 @@ async function saveBlob(d) {
   const panes = Array.from(doc.querySelectorAll('#attResults .subpane'));
   assert(panes.length === 2, 'subpanes == 2, got ' + panes.length);
   assert(/\u8776\u57ce/.test(panes[0].textContent), 'noatt pane has city col');
+  assert(doc.querySelectorAll('#attResults .subpane .sum-pager').length === 2, '两个明细标签页都带分页');
+  assert(/att-table auto/.test(panes[0].innerHTML), '明细表列宽按内容自适应');
   assert(/\u8d75\u516d/.test(panes[1].textContent), 'pm pane has zhao-liu');
   assert(/\u5458\u5de5\u7f16\u7801/.test(panes[1].textContent) && !/\u662f\u5426\u4e00\u81f4/.test(panes[1].textContent) && /\u4e0d\u4e00\u81f4\u65f6\u95f4\u6bb5/.test(panes[1].textContent) && /\u4e0d\u4e00\u81f4\u5929\u6570/.test(panes[1].textContent), 'pm pane 8-col header');
   assert(/\u949f\u516c\u5e99\u82b1\u56edB\u533a/.test(panes[1].textContent), 'pm pane shows sys project');

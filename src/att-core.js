@@ -349,10 +349,16 @@
     for (var c = 0; c < colCount; c++) headers.push(bestVals[c] || '');
 
     var rows = [];
+    var cleanedZeroTheory = 0;
     for (var rr = bestRow + 1; rr <= lastRow; rr++) {
       var raw = rowVals(ws, rr, colCount);
       var name = colMap.name != null ? toStr(raw[colMap.name]) : '';
       if (!name) continue;                                    // 姓名为空的行跳过
+      /* 外包 SHR：理论工时为 0 的行会让计薪工时/工时矩阵失真，导入时先清洗掉 */
+      if (type === 'shr' && colMap.theory != null) {
+        var th0 = numOr(raw[colMap.theory]);
+        if (th0 === 0) { cleanedZeroTheory++; continue; }
+      }
       var sh = parseShift(colMap.shift != null ? raw[colMap.shift] : '');
       rows.push({
         type: type,
@@ -378,7 +384,8 @@
         ot3: colMap.ot3 != null ? raw[colMap.ot3] : ''
       });
     }
-    return { fileName: fileName, type: type, city: city, sheetName: sheetName, headers: headers, rows: rows };
+    return { fileName: fileName, type: type, city: city, sheetName: sheetName, headers: headers, rows: rows,
+      cleanedZeroTheory: cleanedZeroTheory };
   }
 
   function rowVals(ws, r, n) {
@@ -940,8 +947,15 @@
     }
     var statRows = buildStat(allRows);
 
-    /* --- 机师岗自己的迟到早退明细/统计（放进机师岗文件） --- */
+    /* --- 机师岗自己的考勤差异明细 / 迟到早退明细 / 统计（放进机师岗文件） --- */
     var rmOnlyRows = allRows.filter(function (r) { return r.type === 'rm'; });
+    var diffRowsRm = rmOnlyRows.filter(isDiff).map(toUni);
+    diffRowsRm.sort(function (a, b) {
+      var d = toStr(a[2]).localeCompare(toStr(b[2]), 'zh');
+      if (d) return d;
+      d = toStr(a[0]).localeCompare(toStr(b[0]), 'zh');
+      return d || toStr(a[3]).localeCompare(toStr(b[3]));
+    });
     var detailRowsRm = rmOnlyRows.filter(function (r) { return r.late !== 0 || r.early !== 0; }).map(toUni);
     detailRowsRm.sort(function (a, b) {
       var d = toStr(a[0]).localeCompare(toStr(b[0]), 'zh');
@@ -1038,7 +1052,7 @@
       city: city, periodStart: minD, periodEnd: maxD, monthLabel: monthLabel, periodLabel: periodLabel,
       shrRows: shrRows, rmRows: rmRows,
       diffRows: diffRows, detailRows: detailRows, statRows: statRows,
-      detailRowsRm: detailRowsRm, statRowsRm: statRowsRm,
+      diffRowsRm: diffRowsRm, detailRowsRm: detailRowsRm, statRowsRm: statRowsRm,
       payMatrix: payMatrix, theoryMatrix: theoryMatrix, matrixDays: days,
       rmPayMatrix: rmMat.pay, rmTheoryMatrix: rmMat.theory, rmPunchMatrix: rmMat.punch,
       noAttendance: noAtt,
@@ -1265,6 +1279,14 @@
         freeze: { x: 4, y: 1 }, autoFilter: true, rowHeight: 24.75,
         cols: [10, 9, 9, 11, 16, 12, 13, 8, 8, 8, 9, 13, 8, 8, 7, 9, 9, 9, 9, 9, 8, 8, 8, 8, 8]
       }];
+      if (c.diffRowsRm.length) {
+        rmSpecs.push({
+          name: '考勤差异明细', header: UNI_HEAD, rows: c.diffRowsRm, headerStyle: 7,
+          styleFn: function (r, cc) { return attStyleUni(r, cc, c.diffRowsRm[r][cc]); },
+          freeze: { x: 4, y: 1 }, autoFilter: true, rowHeight: 24.75,
+          cols: [10, 12, 10, 11, 16, 13, 8, 8, 8, 8, 9, 13, 8, 8, 8, 7, 9, 9, 8, 8, 8, 9, 9, 9]
+        });
+      }
       if (c.detailRowsRm.length) {
         rmSpecs.push({
           name: '迟到早退明细', header: UNI_HEAD, rows: c.detailRowsRm, headerStyle: 7,

@@ -31,4 +31,15 @@ for (let i = 1; i <= 60; i++) {
 const wb2 = XLSX.utils.book_new();
 XLSX.utils.book_append_sheet(wb2, XLSX.utils.aoa_to_sheet(rr), '花名册');
 save(wb2, 'D:/ljx121/GitHub上传-正确版/test/统计-花名册样例.xlsx');
+
+/* 3) SHR 样例：3 行里有 1 行理论工时=0，导入时应被清洗 */
+const sh = ['员工姓名', '员工编号', '岗位名称', '日期', '项目名称', '班次时间', '签到时间', '签退时间',
+  '理论工时', '实际工时', '考勤结果', '异常考勤', '补卡工时', '计薪时长'];
+const sr = [sh];
+sr.push(['甲一', 'E001', '保洁岗', '2026-11-01', '项目A', '07:00-11:00', '07:00', '11:00', 4, 4, '正常', '-', 0, 4]);
+sr.push(['乙二', 'E002', '保洁岗', '2026-11-01', '项目A', '07:00-11:00', '07:00', '11:00', 0, 4, '正常', '-', 0, 4]);
+sr.push(['丙三', 'E003', '保洁岗', '2026-11-01', '项目A', '13:00-17:00', '13:00', '17:00', 4, 4, '迟到', '迟到8分钟', 0, 3.87]);
+const wb3 = XLSX.utils.book_new();
+XLSX.utils.book_append_sheet(wb3, XLSX.utils.aoa_to_sheet(sr), 'SHR员工考勤');
+save(wb3, 'D:/ljx121/GitHub上传-正确版/test/统计-SHR理论0样例.xlsx');
 console.log('ok');

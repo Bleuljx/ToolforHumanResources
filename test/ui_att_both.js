@@ -38,23 +38,23 @@ function dropInto(zone, p) {
   dropInto('summary', path.join(__dirname, '统计-异常样例.xlsx'));
   await sleep(800);
   doc.querySelector('#btnAttRun').click();
-  assert(await waitFor(() => doc.querySelector('#sumFaultCard'), 60000), '同时上传时统计块也渲染');
+  assert(await waitFor(() => doc.querySelector('[data-subtab="2"]'), 60000), '同时上传时工时差异标签页也渲染');
   await sleep(300);
   const box = doc.querySelector('#attResults');
   const cards = Array.from(box.querySelectorAll('.module-card'));
-  assert(cards.length === 4, '结果区 4 张 module-card（外包/机师岗/数据汇总/统计汇总），实际 ' + cards.length);
-  assert(cards[cards.length - 1].id === 'sumStatCard', '统计汇总卡在最后');
-  assert(!!box.querySelector('#sumFaultCard') && !!box.querySelector('#sumNoAttCard'), '工时差异 + 在职未出勤两块都在');
-  const order = ['#sumStatCard', '#sumFaultCard', '#sumNoAttCard'].map(s => {
-    const el = box.querySelector(s); return el ? Array.prototype.indexOf.call(box.children, el) : -1;
-  });
-  assert(order[0] < order[1] && order[1] < order[2], '顺序：汇总卡 → 工时差异 → 在职未出勤');
-  // 分页仍可点
-  const pg = box.querySelector('#sumFaultCard .pg-btn[data-sum-page="1"]');
+  assert(cards.length === 4, '结果区 4 张 module-card，实际 ' + cards.length);
+  const cardTitles = cards.map(c => c.querySelector('.mc-title').textContent);
+  assert(cardTitles.join('|') === '外包考勤结果|机师岗RM考勤结果|考勤统计结果|数据汇总', '卡片顺序：' + cardTitles.join(' → '));
+  const tabs = Array.from(box.querySelectorAll('[data-subtab]')).map(t => t.dataset.subtab);
+  assert(tabs.join(',') === '0,1,2', '三个标签页：在职无出勤 / 项目不一致 / 工时差异明细');
+  assert(!!box.querySelector('#subWrap2 .sum-pager') && !!box.querySelector('#sumNoAttCard'), '工时差异分页 + 在职未出勤卡都在');
+  // 标签切换 + 分页
+  box.querySelector('[data-subtab="2"]').click();
+  const pg = box.querySelector('#subWrap2 .pg-btn[data-sub-page="1"]');
   if (pg) {
-    const before = box.querySelector('#sumFaultCard tbody tr').textContent;
+    const before = box.querySelector('#subWrap2 tbody tr').textContent;
     pg.click();
-    assert(await waitFor(() => box.querySelector('#sumFaultCard tbody tr').textContent !== before), '混合场景下分页可切换');
+    assert(await waitFor(() => box.querySelector('#subWrap2 tbody tr').textContent !== before), '混合场景下标签页分页可切换');
   }
   const errs = [];
   win.addEventListener('error', e => errs.push(e.message));

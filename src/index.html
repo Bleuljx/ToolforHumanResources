@@ -203,6 +203,7 @@
   .rc-actions{display:flex;gap:8px;flex-wrap:wrap}
   /* 考勤结果三模块大卡 */
   .module-cards{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.6fr);gap:14px;margin-bottom:16px}
+  .module-cards.four{grid-template-columns:repeat(4,minmax(0,1fr))}
   .module-card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;position:relative}
   .mc-head{display:flex;flex-direction:column;gap:10px;align-items:stretch}
   .mc-title{font-size:15px;font-weight:600;color:var(--ink);display:block}
@@ -219,7 +220,7 @@
     max-height:260px;overflow:auto;font-size:12px;color:var(--ink);line-height:1.9}
   .filelist-tip>div{white-space:nowrap}
   .filelist-host:hover .filelist-tip{display:block}
-  @media(max-width:900px){.module-cards{grid-template-columns:1fr}}
+  @media(max-width:900px){.module-cards,.module-cards.four{grid-template-columns:1fr}}
   .result-foot{display:flex;align-items:center;justify-content:space-between;font-size:12.5px;color:var(--ink-3);padding:6px 2px 0;flex-wrap:wrap;gap:8px}
   .foot-actions{display:flex;gap:8px;flex-wrap:wrap}
   /* ---------- 空视图 ---------- */
@@ -263,7 +264,6 @@
   /* 汇总小卡 + 明细表分页 */
   .sum-card-row{grid-template-columns:minmax(0,1fr);margin-bottom:14px}
   .mc-sub{font-size:12px;color:var(--ink-3);line-height:1.6;word-break:break-all;margin-top:-6px}
-  .sum-tools-inline{margin:0}
   .sum-tbl-wrap{overflow:auto}
   .att-table.auto{table-layout:auto}
   .att-table.auto th,.att-table.auto td{white-space:nowrap}

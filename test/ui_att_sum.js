@@ -48,14 +48,14 @@ function dropInto(zone, p) {
   await sleep(300);
 
   doc.querySelector('#btnAttRun').click();
-  assert(await waitFor(() => doc.querySelector('#sumFaultCard')), '生成后出现工时差异明细卡');
+  assert(await waitFor(() => doc.querySelector('[data-subtab="2"]')), '生成后出现工时差异明细标签页');
   await sleep(400);
 
-  /* ① 汇总小卡：与三个模块大卡同样结构 */
+  /* ① 汇总卡：与三个模块大卡同样结构 */
   const card = doc.querySelector('#sumStatCard');
-  assert(!!card, '存在汇总小卡 #sumStatCard');
-  assert(!!card && card.classList.contains('module-card'), '汇总小卡用 module-card 样式');
-  assert(/考勤统计结果汇总/.test(card.querySelector('.mc-title').textContent), '卡片标题为「考勤统计结果汇总」');
+  assert(!!card, '存在汇总卡 #sumStatCard');
+  assert(!!card && card.classList.contains('module-card'), '汇总卡用 module-card 样式');
+  assert(/^考勤统计结果$/.test(card.querySelector('.mc-title').textContent), '卡片标题为「考勤统计结果」');
   assert(!!card.querySelector('#btnSumStatDl'), '卡片内有下载按钮');
   const stats = Array.from(card.querySelectorAll('.mc-stat')).map(x => x.textContent);
   assert(stats.length === 4, '卡片数字 4 项：' + stats.join(' | '));
@@ -64,28 +64,32 @@ function dropInto(zone, p) {
   assert(/^15在职未出勤$/.test(stats[2]), '在职未出勤 15（60 人花名册 - 45 人都在统计结果里）');
   assert(!!card.querySelector('.mc-stats'), '数字区用 mc-stats 样式（不再是大卡片里的旧 rc-stats）');
 
-  /* ② 工时差异明细：独立卡 + 自适应列宽 + 分页 */
-  const fcard = doc.querySelector('#sumFaultCard');
-  assert(fcard.classList.contains('result-card'), '明细用 result-card 卡');
-  const tbl = fcard.querySelector('table');
+  /* ② 工时差异明细：并入标签页 + 自适应列宽 + 分页 */
+  const ftab = doc.querySelector('[data-subtab="2"]');
+  assert(/工时差异明细/.test(ftab.textContent), '第三个标签是「工时差异明细」');
+  assert(!doc.querySelector('#sumStd') && !doc.querySelector('#sumTol'), '标准工时/容差输入已移除');
+  assert(!/改完点「开始生成」重新统计/.test(doc.querySelector('#attResults').textContent), '不再有重新统计提示');
+  ftab.click();
+  const fwrap = doc.querySelector('#subWrap2');
+  assert(!!fwrap, '工时差异明细挂在标签页容器 #subWrap2');
+  const tbl = fwrap.querySelector('table');
   assert(!!tbl && tbl.classList.contains('auto'), '明细表使用 auto 列宽（table-layout:auto）');
   assert(/att-table\.auto\{table-layout:auto\}/.test(html), 'CSS 里有 .att-table.auto{table-layout:auto}');
-  assert(!fcard.querySelector('.att-problems-scroll'), '不再使用固定高度滚动容器');
   const heads = Array.from(tbl.querySelectorAll('thead th')).map(t => t.textContent);
   assert(heads.join(',') === '工号,姓名,蝶城,项目,月份,异常类型,说明', '表头列：' + heads.join(','));
   assert(!!tbl.querySelector('td.wrap-col'), '说明列可换行（不被截断）');
-  assert(fcard.querySelectorAll('tbody tr').length <= 20, '每页最多 20 行');
-  const pager = fcard.querySelector('.sum-pager');
+  assert(fwrap.querySelectorAll('tbody tr').length <= 20, '每页最多 20 行');
+  const pager = fwrap.querySelector('.sum-pager');
   assert(!!pager, '明细表带分页条');
   const total = Number((pager.querySelector('.pg-info').textContent.match(/共 (\d+) 条/) || [])[1]);
   console.log('   ↳ 工时差异共 ' + total + ' 条');
   if (total > 20) {
-    const firstBefore = fcard.querySelector('tbody tr').textContent;
-    const pageBtns = Array.from(fcard.querySelectorAll('.pg-btn')).filter(b => b.textContent === '2');
+    const firstBefore = fwrap.querySelector('tbody tr').textContent;
+    const pageBtns = Array.from(fwrap.querySelectorAll('.pg-btn')).filter(b => b.textContent === '2');
     assert(pageBtns.length === 1, '有第 2 页按钮');
     pageBtns[0].click();
-    assert(await waitFor(() => fcard.querySelector('tbody tr').textContent !== firstBefore), '翻页后内容变化');
-    assert(/第 2\//.test(fcard.querySelector('.pg-info').textContent), '分页信息显示第 2 页');
+    assert(await waitFor(() => fwrap.querySelector('tbody tr').textContent !== firstBefore), '翻页后内容变化');
+    assert(/第 2\//.test(fwrap.querySelector('.pg-info').textContent), '分页信息显示第 2 页');
   }
 
   /* ③ 在职未出勤：分页表 + 剔除工具 */
