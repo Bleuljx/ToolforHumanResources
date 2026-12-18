@@ -232,4 +232,82 @@
   }
 
   window.DPicker = { create: create };
+
+  /* ---------------- 通用 datalist 下拉：点击整个输入框即可展开 ----------------
+   * 原生 <input list> 只有点右侧小箭头才展开，且箭头经常点不动。
+   * 这里用事件委托接管所有 input[list]：点输入框任意位置弹出自定义列表，
+   * 选完写回并触发 change（原有 change 监听照常工作），也保留手动输入。
+   */
+  var dlistPop = null, dlistInput = null;
+  function ensureDlistPop() {
+    if (dlistPop) return dlistPop;
+    dlistPop = document.createElement('div');
+    dlistPop.className = 'dlist-pop';
+    document.body.appendChild(dlistPop);
+    dlistPop.addEventListener('mousedown', function (e) {
+      var o = e.target.closest ? e.target.closest('.dlist-opt') : null;
+      if (!o || !dlistInput) return;
+      e.preventDefault();
+      var inp = dlistInput;
+      inp.value = o.getAttribute('data-val') || o.textContent;
+      closeDlist();
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      inp.focus();
+    });
+    return dlistPop;
+  }
+  function closeDlist() {
+    if (dlistPop) { dlistPop.style.display = 'none'; dlistPop.innerHTML = ''; }
+    dlistInput = null;
+  }
+  function filterDlist(q) {
+    if (!dlistPop) return;
+    q = String(q || '').trim().toLowerCase();
+    var any = false;
+    Array.prototype.forEach.call(dlistPop.querySelectorAll('.dlist-opt'), function (o) {
+      var show = !q || (o.getAttribute('data-val') || '').toLowerCase().indexOf(q) >= 0;
+      o.style.display = show ? '' : 'none';
+      if (show) any = true;
+    });
+    var empty = dlistPop.querySelector('.dlist-empty');
+    if (empty) empty.style.display = any ? 'none' : '';
+  }
+  function openDlist(input) {
+    var dl = document.getElementById(input.getAttribute('list'));
+    if (!dl) return;
+    var vals = Array.prototype.map.call(dl.querySelectorAll('option'), function (o) { return o.value || o.textContent; })
+      .filter(function (v, i, a) { return v && a.indexOf(v) === i; });
+    if (!vals.length) return;
+    var pop = ensureDlistPop();
+    dlistInput = input;
+    var rect = input.getBoundingClientRect();
+    pop.innerHTML = vals.map(function (v) {
+      var s = String(v);
+      return '<div class="dlist-opt" data-val="' + s.replace(/"/g, '&quot;') + '">' + s.replace(/</g, '&lt;') + '</div>';
+    }).join('') + '<div class="dlist-empty" style="display:none">无匹配项</div>';
+    pop.style.display = 'block';
+    pop.style.left = rect.left + 'px';
+    pop.style.top = (rect.bottom + 2) + 'px';
+    pop.style.width = Math.max(rect.width, 180) + 'px';
+    filterDlist(input.value);
+    Array.prototype.forEach.call(pop.querySelectorAll('.dlist-opt'), function (o) {
+      if (o.getAttribute('data-val') === input.value) o.classList.add('on');
+    });
+  }
+  document.addEventListener('click', function (e) {
+    var inp = (e.target && e.target.closest) ? e.target.closest('input[list]') : null;
+    if (inp) {
+      if (dlistInput === inp && dlistPop && dlistPop.style.display === 'block') { closeDlist(); return; }
+      openDlist(inp);
+      return;
+    }
+    if (dlistPop && dlistPop.style.display === 'block' && !(e.target.closest && e.target.closest('.dlist-pop'))) closeDlist();
+  }, true);
+  document.addEventListener('input', function (e) {
+    if (e.target && e.target.matches && e.target.matches('input[list]') && dlistInput === e.target) filterDlist(e.target.value);
+  }, true);
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') closeDlist(); });
+  window.addEventListener('scroll', closeDlist, true);
+  window.addEventListener('resize', closeDlist);
+  window.DList = { close: closeDlist, open: openDlist };
 })();

@@ -5,7 +5,7 @@
  *  2. 各调度中心在职人数 → 横向条形图
  *  3. 信息异常明细（在职 + 近30天离职）：
  *     最新职位名称对应多个工种 / 战图项目名称对应多个最新所属组织名称 /
- *     共享支持中心没有战图项目 / 保险非是 / 手机=联系电话 /
+ *     共享支持中心无项目不算异常 / 购买保险非是、已买保险但险种无雇主责任险 / 手机=联系电话 /
  *     身份证地址空 / 现居住地与通信地址都空 / 供应商+用工关系映射不符 /
  *     入职来源=内部推荐（万净）
  *  4. 供应商标准名+用工关系映射，用户可增删，localStorage 长期保存
@@ -37,6 +37,7 @@
     mobile:  ['手机号码', '手机号', '手机'],
     tel:     ['联系电话', '紧急联系人电话', '紧急联系人手机号', '紧急联系电话'],
     ins:     ['购买保险', '是否购买保险', '保险'],
+    insTypes:['保险险种', '购买的保险险种', '参保险种', '险种'],
     source:  ['入职来源', '招聘来源', '来源'],
     idaddr:  ['身份证地址', '证件地址', '户籍地址'],
     live:    ['现居住地', '现居住地址', '居住地'],
@@ -106,9 +107,9 @@
    * 所以刷新后花名册就没了。现在只存「关键列的紧凑数组」（约 100 万字符），
    * 需要 workbook 时再按表头重建 —— 刷新保留、关闭页面清空 的语义不变。 */
   var PERSIST_KEYS = ['id', 'name', 'org', 'project', 'pos', 'gongzhong', 'join', 'leave',
-    'status', 'sup', 'relation', 'mobile', 'tel', 'ins', 'source', 'idaddr', 'live', 'mail'];
+    'status', 'sup', 'relation', 'mobile', 'tel', 'ins', 'insTypes', 'source', 'idaddr', 'live', 'mail'];
   var CORE_KEYS = ['id', 'name', 'org', 'project', 'pos', 'gongzhong', 'join', 'leave',
-    'status', 'sup', 'relation'];
+    'status', 'sup', 'relation', 'ins', 'insTypes'];
   var _sessionCache = null;
 
   function packRoster(keys) {
@@ -123,7 +124,7 @@
         return v == null ? '' : v;
       });
     });
-    return { v: 2, name: r.name || '', keys: keys, labels: labels, rows: rows };
+    return { v: 2, name: r.name || '', keys: keys, labels: labels, cols: r.cols || {}, rows: rows };
   }
 
   function saveGlobal() {
@@ -169,13 +170,24 @@
   function hydrate(p) {
     if (!p) return null;
     if (p.rows && p.rows.length && !Array.isArray(p.rows[0])) return p;  // 旧格式（对象行）
-    var wb;
-    try { wb = rebuildFromPayload(p); } catch (e) { return null; }
-    var parsed = parseRoster(wb, p.name || '全局花名册');
-    if (parsed.error) return null;
-    parsed.wb = wb;
-    parsed.fromSession = true;
-    return parsed;
+    // 直接从会话里的紧凑数组还原，不再重建 workbook + 全表 sheet_to_json。
+    // 5000 行重建 workbook 是首页打开慢的主因之一；workbook 改为在 getWorkbook() 里按需构建。
+    var keys = p.keys || PERSIST_KEYS;
+    var labels = (p.labels || []).slice();
+    var cols = (p.cols && Object.keys(p.cols).length) ? p.cols : matchHeaders(labels);
+    var rows = (p.rows || []).map(function (arr) {
+      var o = {};
+      keys.forEach(function (k, i) {
+        var v = arr[i];
+        if (k === 'join' || k === 'leave') o[k] = toDate(v);
+        else o[k] = (k === 'id') ? trim(v).toUpperCase() : trim(v);
+      });
+      return o;
+    });
+    return {
+      name: p.name || '全局花名册', headers: labels, cols: cols, rows: rows,
+      wb: null, payload: p, fromSession: true
+    };
   }
 
   function loadGlobal() {
@@ -260,6 +272,7 @@
         mobile: c.mobile >= 0 ? trim(row[c.mobile]) : '',
         tel: c.tel >= 0 ? trim(row[c.tel]) : '',
         ins: c.ins >= 0 ? trim(row[c.ins]) : '',
+        insTypes: c.insTypes >= 0 ? trim(row[c.insTypes]) : '',
         source: c.source >= 0 ? trim(row[c.source]) : '',
         idaddr: c.idaddr >= 0 ? trim(row[c.idaddr]) : '',
         live: c.live >= 0 ? trim(row[c.live]) : '',
@@ -303,6 +316,7 @@
     var supMapObj = {};
     state.supMap.forEach(function (m) { if (trim(m.sup)) supMapObj[trim(m.sup)] = m.relations || []; });
 
+    var hasInsTypes = !!(state.roster && state.roster.cols && state.roster.cols.insTypes >= 0);
     var faults = [];
     scope.forEach(function (r) {
       var reasons = [];
@@ -310,10 +324,15 @@
         reasons.push('最新职位名称「' + r.pos + '」对应多个工种：' + multiPos[r.pos].join('/'));
       if (r.project && multiProjOrg[r.project] && multiProjOrg[r.project].length > 1)
         reasons.push('战图项目名称「' + r.project + '」对应多个最新所属组织名称：' + multiProjOrg[r.project].join('/'));
-      if (r.org && r.org.indexOf('共享支持中心') >= 0 && !trim(r.project))
-        reasons.push('最新所属组织名称是「' + r.org + '」，但没有战图项目');
+      // 共享支持中心本来就没有战图项目，不列为异常
       if (trim(r.ins) !== '是')
         reasons.push('购买保险不是「是」' + (trim(r.ins) ? '（当前：' + r.ins + '）' : '（未填写）'));
+      // 已购买保险的人，保险险种必须含「雇主责任险」（花名册没有该列时不判断，避免误报）
+      if (hasInsTypes && trim(r.ins) === '是') {
+        var it = trim(r.insTypes);
+        if (it.indexOf('雇主责任险') < 0)
+          reasons.push('保险险种未选雇主责任险' + (it ? '（当前：' + it + '）' : '（未填写）'));
+      }
       if (digits(r.mobile) && digits(r.tel) && digits(r.mobile) === digits(r.tel))
         reasons.push('手机号码与联系电话相同');
       if (!trim(r.idaddr)) reasons.push('身份证地址未填写');
@@ -337,13 +356,109 @@
         faults.push({
           id: r.id, name: r.name, status: (!r.leave || r.status === '在职') ? '在职' : '离职',
           pos: r.pos, gongzhong: r.gongzhong, org: r.org, project: r.project,
-          sup: r.sup, relation: r.relation, ins: r.ins, mobile: r.mobile, tel: r.tel,
+          sup: r.sup, relation: r.relation, ins: r.ins, insTypes: r.insTypes, mobile: r.mobile, tel: r.tel,
           idaddr: r.idaddr, live: r.live, mail: r.mail, source: r.source,
           reasons: reasons, reason: reasons.join('；')
         });
       }
     });
     return { scope: scope, faults: faults };
+  }
+
+  /* ---------------- 保险险种：五险核对名单 ----------------
+   * 列出「除了雇主责任险还选了五险」的人，供核对交社保人员是否选齐五险。
+   * 五险顺序不限（花名册里两种顺序都出现过），展示时按标准顺序重排便于核对。
+   */
+  var WUXIAN = ['生育保险', '工伤保险', '失业保险', '医疗保险', '养老保险'];
+  var INS_PAGE_SIZE = 20;
+  var insPage = 0;
+
+  function hasInsCol() {
+    return !!(state.roster && state.roster.cols && state.roster.cols.insTypes >= 0);
+  }
+  function normalizeIns(s) {
+    var raw = trim(s).split(/[;；,，、]/).map(trim).filter(Boolean);
+    var order = WUXIAN.concat(['雇主责任险']), out = [];
+    order.forEach(function (x) { if (raw.indexOf(x) >= 0) out.push(x); });
+    raw.forEach(function (x) { if (out.indexOf(x) < 0) out.push(x); });
+    return out.join('；');
+  }
+  function computeInsList() {
+    if (!hasInsCol()) return [];
+    var rows = state.roster ? state.roster.rows : [], out = [];
+    rows.forEach(function (r) {
+      var s = trim(r.insTypes);
+      if (s.indexOf('雇主责任险') < 0) return;
+      for (var i = 0; i < WUXIAN.length; i++) if (s.indexOf(WUXIAN[i]) < 0) return;
+      out.push({ id: r.id, name: r.name, org: r.org, sup: r.sup, ins: r.ins, insTypes: s, norm: normalizeIns(s) });
+    });
+    return out;
+  }
+  function insPagerHtml(total, page) {
+    var pages = Math.max(1, Math.ceil(total / INS_PAGE_SIZE));
+    page = Math.max(0, Math.min(pages - 1, Number(page) || 0));
+    var h = '', i, from = Math.max(0, page - 4), to = Math.min(pages - 1, page + 4);
+    function btn(p, text, cls) {
+      return '<button type="button" class="pg-btn' + (cls || '') + '" data-ins-page="' + p + '">' + (text == null ? p + 1 : text) + '</button>';
+    }
+    if (from > 0) { h += btn(0, 1); if (from > 1) h += '<span class="pg-gap">…</span>'; }
+    for (i = from; i <= to; i++) h += btn(i, i + 1, i === page ? ' on' : '');
+    if (to < pages - 1) { if (to < pages - 2) h += '<span class="pg-gap">…</span>'; h += btn(pages - 1, pages); }
+    return '<div class="sum-pager">' +
+      '<span class="pg-info">共 ' + total + ' 人 · 第 ' + (page + 1) + '/' + pages + ' 页</span>' +
+      '<div class="pg-btns">' +
+      '<button type="button" class="pg-btn pg-nav" data-ins-page="' + (page - 1) + '"' + (page <= 0 ? ' disabled' : '') + '>上一页</button>' +
+      h +
+      '<button type="button" class="pg-btn pg-nav" data-ins-page="' + (page + 1) + '"' + (page >= pages - 1 ? ' disabled' : '') + '>下一页</button>' +
+      '</div></div>';
+  }
+  function renderInsList(list) {
+    var box = $('#insList'); if (!box) return;
+    var cnt = $('#insCount'); if (cnt) cnt.textContent = list.length + ' 人';
+    if (!list.length) {
+      box.innerHTML = '<div class="empty-note">' + (hasInsCol()
+        ? '未找到同时选了雇主责任险与五险的人员' : '花名册里没有「保险险种」列，无法核对五险') + '</div>';
+      return;
+    }
+    var pages = Math.max(1, Math.ceil(list.length / INS_PAGE_SIZE));
+    if (insPage >= pages) insPage = pages - 1;
+    var rows = list.slice(insPage * INS_PAGE_SIZE, (insPage + 1) * INS_PAGE_SIZE);
+    var h = '<div class="tbl-wrap"><table class="rst-table ins-table"><thead><tr>' +
+      '<th>工号</th><th>姓名</th><th>调度中心</th><th>供应商</th><th>购买保险</th><th>保险险种（标准顺序）</th></tr></thead><tbody>';
+    rows.forEach(function (r) {
+      h += '<tr><td>' + esc(r.id) + '</td><td>' + esc(r.name) + '</td><td>' + esc(r.org) + '</td>' +
+        '<td>' + esc(r.sup) + '</td><td>' + esc(r.ins) + '</td><td>' + esc(r.norm) + '</td></tr>';
+    });
+    h += '</tbody></table></div>' + insPagerHtml(list.length, insPage);
+    box.innerHTML = h;
+    $$('.pg-btn[data-ins-page]', box).forEach(function (b) {
+      b.addEventListener('click', function () {
+        insPage = Number(b.getAttribute('data-ins-page')) || 0;
+        renderInsList(computeInsList());
+      });
+    });
+  }
+  function exportInsList() {
+    var list = computeInsList();
+    if (!list.length) { toast('当前没有可导出的五险核对名单', 'warn'); return; }
+    var header = ['工号', '姓名', '调度中心', '供应商', '购买保险', '保险险种（花名册原文）', '保险险种（标准顺序）'];
+    var rows = list.map(function (r) { return [r.id, r.name, r.org, r.sup, r.ins, r.insTypes, r.norm]; });
+    var sheets = [{ name: '五险核对名单', header: header, rows: rows,
+      cols: [14, 10, 20, 14, 10, 60, 60], headerStyle: 7, dataStyle: 2,
+      freeze: { x: 0, y: 1 }, autoFilter: true, rowHeight: 26 }];
+    var btn = $('#btnInsExport');
+    if (btn) { btn.disabled = true; btn.textContent = '导出中…'; }
+    W.build({ zipImpl: Z, sheets: sheets }).then(function (bytes) {
+      var n = new Date();
+      var stamp = '' + n.getFullYear() + pad2(n.getMonth() + 1) + pad2(n.getDate()) + pad2(n.getHours()) + pad2(n.getMinutes());
+      var a = document.createElement('a');
+      var url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+      a.href = url; a.download = '五险核对名单-' + stamp + '.xlsx';
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { document.body.removeChild(a); URL.revokeObjectURL(url); }, 300);
+      toast('已导出 ' + list.length + ' 人', 'ok');
+    }).catch(function (e) { toast('导出失败：' + e.message, 'warn'); console.error(e); })
+      .then(function () { if (btn) { btn.disabled = false; btn.textContent = '导出名单'; } });
   }
 
   function computeStats() {
@@ -437,7 +552,7 @@
     });
     h += '<button class="btn btn-line btn-sm" id="btnSupAdd">+ 增加供应商映射</button>';
     h += '<div class="global-hint" style="margin-top:12px;margin-bottom:0">' +
-      '这是<b>必填项</b>：不同供应商允许的用工关系不同，请至少填一行。供应商和用工关系可从花名册解析出的下拉里选（也可手动输入）；' +
+      '不同供应商允许的用工关系不同，请至少填一行。供应商和用工关系可从花名册解析出的下拉里选（也可手动输入）；' +
       '多个用工关系用 / 分隔。没覆盖到的供应商，其员工会因「供应商未在标准映射中」被列为异常。设置自动保存，下次打开还在。</div>';
     box.innerHTML = h;
     $$('.sup-name', box).forEach(function (el) {
@@ -478,6 +593,7 @@
     }
     renderStats(st);
     renderFaults(computeFaults(st.now, st.cutoff));
+    renderInsList(computeInsList());
     renderSupMap();
     var only = $('#onlyActiveChk');
     if (only) only.checked = !!state.showOnlyActive;
@@ -509,14 +625,14 @@
     var st = computeStats();
     var res = computeFaults(st.now, st.cutoff);
     if (!res.faults.length) { toast('当前没有信息异常可导出', 'warn'); return; }
-    var header = ['工号', '姓名', '状态', '职位名称', '工种', '最新所属组织名称(调度中心)', '战图项目名称', '供应商', '用工关系', '购买保险', '手机号码', '联系电话', '入职来源', '身份证地址', '现居住地', '通信地址', '异常原因'];
+    var header = ['工号', '姓名', '状态', '职位名称', '工种', '最新所属组织名称(调度中心)', '战图项目名称', '供应商', '用工关系', '购买保险', '保险险种', '手机号码', '联系电话', '入职来源', '身份证地址', '现居住地', '通信地址', '异常原因'];
     var rows = res.faults.map(function (f) {
-      return [f.id, f.name, f.status, f.pos, f.gongzhong, f.org, f.project, f.sup, f.relation, f.ins,
+      return [f.id, f.name, f.status, f.pos, f.gongzhong, f.org, f.project, f.sup, f.relation, f.ins, f.insTypes,
         f.mobile, f.tel, f.source, f.idaddr, f.live, f.mail, f.reason];
     });
     var sheets = [{
       name: '信息问题异常明细', header: header, rows: rows,
-      cols: [14, 10, 8, 14, 12, 20, 20, 14, 14, 10, 15, 15, 16, 32, 18, 18, 60],
+      cols: [14, 10, 8, 14, 12, 20, 20, 14, 14, 10, 40, 15, 15, 16, 32, 18, 18, 60],
       headerStyle: 7, dataStyle: 2, freeze: { x: 0, y: 1 }, autoFilter: true, rowHeight: 26
     }];
     var btn = $('#btnFaultExport');
@@ -544,6 +660,7 @@
       drop.addEventListener('drop', function (e) { if (e.dataTransfer && e.dataTransfer.files) handleRoster(e.dataTransfer.files); });
     }
     var exp = $('#btnFaultExport'); if (exp) exp.addEventListener('click', exportFaults);
+    var iexp = $('#btnInsExport'); if (iexp) iexp.addEventListener('click', exportInsList);
     var only = $('#onlyActiveChk');
     if (only) only.addEventListener('change', function () { state.showOnlyActive = !!only.checked; renderAll(); });
   }
@@ -570,6 +687,14 @@
       if (!g) return null;
       if (state.roster && state.wb) return state.wb;
       if (g.wb) return g.wb;
+      // 刷新后的花名册只存了紧凑数组，这里才按需重建 workbook（首页打开时不做）
+      if (g.payload) {
+        try {
+          g.wb = rebuildFromPayload(g.payload);
+          if (state.roster === g) state.wb = g.wb;
+          return g.wb;
+        } catch (e) { }
+      }
       try {
         if (g.buffer) return XLSX.read(new Uint8Array(g.buffer), { type: 'array', cellDates: true });
       } catch (e) { }
@@ -591,7 +716,8 @@
     var g = loadGlobal();
     if (g && g.rows) state.roster = g;
     bind();
-    renderAll();
+    // 渲染统一交给 app.js 的 switchView('roster') → onShow()，
+    // 否则首页会重复跑一遍统计/异常/重构 DOM，这是打开慢的主要原因。
   });
   window.RosterApp = { onShow: function () {
     state.supMap = loadSupMap();
